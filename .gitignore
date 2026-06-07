@@ -1,0 +1,32 @@
+# Dependencies
+node_modules/
+frontend/node_modules/
+
+# Build outputs
+frontend/dist/
+backend/bin/
+backend/obj/
+deployment/
+
+# IDE
+.vs/
+.vscode/
+*.suo
+*.user
+*.sln
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Environment
+.env.local
+frontend/.env.local
+
+# Archive & dev artifacts
+archive/
+start.sh
+*.zip
+
+# Claude
+.claude/

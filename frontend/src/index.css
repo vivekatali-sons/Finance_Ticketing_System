@@ -1,0 +1,139 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:is(.dark *));
+
+@theme {
+  /* Ali & Sons Corporate - Light Mode (Tinted Neutrals) */
+  --color-background: #F8FAFC;
+  --color-foreground: #0C1524;
+  --color-card: #FFFFFF;
+  --color-card-foreground: #0C1524;
+  --color-popover: #FFFFFF;
+  --color-popover-foreground: #0C1524;
+  --color-primary: #0F2B5B;
+  --color-primary-foreground: #F9FAFB;
+  --color-secondary: #F8FAFC;
+  --color-secondary-foreground: #1E293B;
+  --color-muted: #F1F5F9;
+  --color-muted-foreground: #64748B;
+  --color-accent: #C8A84E;
+  --color-accent-foreground: #0C1524;
+  --color-destructive: #EF4444;
+  --color-destructive-foreground: #FEFEFE;
+  --color-border: #E2E8F0;
+  --color-input: #CBD5E1;
+  --color-ring: #C8A84E;
+  --color-success: #22C55E;
+  --color-warning: #F59E0B;
+  --color-info: #3B82F6;
+  --color-gold: #C8A84E;
+  --color-gold-foreground: #0C1524;
+  --color-sidebar: #091828;
+  --color-sidebar-foreground: #F9FAFB;
+  --color-sidebar-border: #1E293B;
+  --color-sidebar-accent: #0F2B5B;
+  --color-sidebar-accent-foreground: #D4AF5A;
+  --color-surface: #F8FAFC;
+  --color-hover: #EEF2FF;
+  --radius-sm: 0.375rem;
+  --radius-md: 0.5rem;
+  --radius-lg: 0.625rem;
+  --radius-xl: 0.75rem;
+}
+
+.dark {
+  --color-background: #0B1220;
+  --color-foreground: #F9FAFB;
+  --color-card: #111827;
+  --color-card-foreground: #F9FAFB;
+  --color-popover: #111827;
+  --color-popover-foreground: #F9FAFB;
+  --color-primary: #D4AF5A;
+  --color-primary-foreground: #0B1220;
+  --color-secondary: #1F2937;
+  --color-secondary-foreground: #F9FAFB;
+  --color-muted: #1F2937;
+  --color-muted-foreground: #9CA3AF;
+  --color-accent: #D4AF5A;
+  --color-accent-foreground: #0B1220;
+  --color-destructive: #EF4444;
+  --color-destructive-foreground: #FEFEFE;
+  --color-border: #1E293B;
+  --color-input: #374151;
+  --color-ring: #D4AF5A;
+  --color-success: #22C55E;
+  --color-warning: #F59E0B;
+  --color-info: #60A5FA;
+  --color-gold: #D4AF5A;
+  --color-gold-foreground: #0B1220;
+  --color-sidebar: #0F1729;
+  --color-sidebar-foreground: #F9FAFB;
+  --color-sidebar-border: #1F2937;
+  --color-sidebar-accent: #1F2937;
+  --color-sidebar-accent-foreground: #D4AF5A;
+  --color-surface: #1A2332;
+  --color-hover: #1E293B;
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+  body {
+    @apply bg-background text-foreground antialiased;
+    font-family: 'Inter', system-ui, -apple-system, sans-serif;
+    font-feature-settings: 'cv11', 'ss01';
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  ::-webkit-scrollbar { width: 6px; height: 6px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: var(--color-border); border-radius: 3px; }
+  ::-webkit-scrollbar-thumb:hover { background: var(--color-muted-foreground); }
+}
+
+/* Premium table & card styles */
+.premium-row {
+  transition: all 150ms ease;
+}
+.premium-row:hover {
+  background: var(--color-hover) !important;
+  box-shadow: 0 1px 3px rgba(0,0,0,0.04);
+}
+.premium-card {
+  box-shadow: 0 1px 3px rgba(0,0,0,0.04), 0 4px 12px rgba(0,0,0,0.04);
+  transition: all 200ms ease;
+}
+.premium-card:hover {
+  box-shadow: 0 2px 8px rgba(0,0,0,0.06), 0 8px 24px rgba(0,0,0,0.06);
+  transform: translateY(-1px);
+}
+
+/* Better select styling */
+select {
+  background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 20 20'%3e%3cpath stroke='%236b7280' stroke-linecap='round' stroke-linejoin='round' stroke-width='1.5' d='M6 8l4 4 4-4'/%3e%3c/svg%3e");
+  background-position: right 6px center;
+  background-repeat: no-repeat;
+  background-size: 16px;
+  padding-right: 28px;
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+/* Overdue row highlight */
+tr.overdue-row {
+  background: rgba(239, 68, 68, 0.03) !important;
+}
+.dark tr.overdue-row {
+  background: rgba(239, 68, 68, 0.06) !important;
+}
+
+@keyframes fade-in-up {
+  from { opacity: 0; transform: translateY(12px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.animate-fade-in-up { animation: fade-in-up 0.5s ease-out forwards; }
+.animate-delay-100 { animation-delay: 100ms; }
+.animate-delay-200 { animation-delay: 200ms; }
+.animate-delay-300 { animation-delay: 300ms; }

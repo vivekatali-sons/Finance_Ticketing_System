@@ -1,0 +1,109 @@
+Test ID,Module,Test Case,API Endpoint,SP Involved,Status,Priority,Notes
+TC-001,Auth,Admin login with valid credentials,POST /auth/admin-login,tkt_usp_User_GetByUsername + tkt_usp_Permission_GetAll,PENDING,Critical,Test with seeded admin users
+TC-002,Auth,Admin login with invalid password,POST /auth/admin-login,tkt_usp_User_GetByUsername,PENDING,Critical,Should return "Invalid credentials"
+TC-003,Auth,EDP SSO login via portal redirect,GET /auth?token={token},sp_token_redirect (Intranet_live) + tkt_usp_User_GetByUsername,PENDING,Critical,Needs real EDP portal token for Ticketing System
+TC-004,Auth,EDP SSO with expired/invalid token,GET /auth?token=invalid,sp_token_redirect (Intranet_live),PENDING,High,Should show stepper error with Retry Login button
+TC-005,Auth,Logout,POST /auth/logout,None,PENDING,Medium,Clears token and redirects to /login
+TC-006,Auth,Get current user (auth/me),GET /auth/me,tkt_usp_User_GetById,PENDING,High,Returns user profile with permissions
+TC-007,Dashboard,Dashboard summary loads,GET /dashboard/summary,tkt_usp_Dashboard_Summary,PENDING,Critical,All 6 result sets return correctly
+TC-008,Dashboard,Dashboard year filter,GET /dashboard/summary?year=2026,tkt_usp_Dashboard_Summary,PENDING,High,Year filter works
+TC-009,Dashboard,Technician list loads,GET /lookup/technicians,tkt_usp_Technician_List,PENDING,High,Returns technician data with names
+TC-010,Dashboard,KPI cards show correct totals,GET /dashboard/summary,tkt_usp_Dashboard_Summary,PENDING,High,Total / Open / OnHold / Overdue counts from DB
+TC-011,Dashboard,Monthly trend chart,GET /dashboard/summary,tkt_usp_Dashboard_Summary,PENDING,Medium,Chart renders with monthly data
+TC-012,Dashboard,Consultant workload table,GET /dashboard/summary,tkt_usp_Dashboard_Summary,PENDING,Medium,Shows technician breakdown with SLA compliance
+TC-013,Dashboard,Category breakdown,GET /dashboard/summary,tkt_usp_Dashboard_Summary,PENDING,Medium,Donut chart with category data
+TC-014,Ticket List,Ticket list loads with pagination,GET /workorders?page=1&pageSize=20,tkt_usp_WorkOrder_List,PENDING,Critical,Shows tickets with correct total count and page navigation
+TC-015,Ticket List,Page navigation (next/prev),GET /workorders?page=2&pageSize=20,tkt_usp_WorkOrder_List,PENDING,High,Page 2 returns different tickets
+TC-016,Ticket List,Page size change (10/20/50/100),GET /workorders?pageSize=50,tkt_usp_WorkOrder_List,PENDING,Medium,Footer shows correct range
+TC-017,Ticket List,Search by ticket ID,GET /workorders?searchTerm={id},tkt_usp_WorkOrder_List,PENDING,High,Searches by WorkOrderId
+TC-018,Ticket List,Search by title keyword,GET /workorders?searchTerm={keyword},tkt_usp_WorkOrder_List,PENDING,High,LIKE search on title
+TC-019,Ticket List,Filter by status,GET /workorders?statusId={id},tkt_usp_WorkOrder_List,PENDING,High,Filter In Progress / On Hold / Resolved / etc
+TC-020,Ticket List,Filter by priority,GET /workorders?priorityId={id},tkt_usp_WorkOrder_List,PENDING,Medium,Filter High / Medium / Low / Normal
+TC-021,Ticket List,Filter by category,GET /workorders?categoryId={id},tkt_usp_WorkOrder_List,PENDING,Medium,Filter by category
+TC-022,Ticket List,Filter by assignee,GET /workorders?technicianId={id},tkt_usp_WorkOrder_List,PENDING,Medium,Filter by consultant
+TC-023,Ticket List,Filter by date range,GET /workorders?createdDateFrom=...&createdDateTo=...,tkt_usp_WorkOrder_List,PENDING,Medium,Date range filter
+TC-024,Ticket List,Overdue filter,GET /workorders?overdue=true,tkt_usp_WorkOrder_List,PENDING,High,Shows only overdue tickets
+TC-025,Ticket List,Unassigned filter,GET /workorders?unassignedOnly=true,tkt_usp_WorkOrder_List,PENDING,Medium,Shows only unassigned tickets
+TC-026,Ticket List,Pending only filter,GET /workorders?pendingOnly=true,tkt_usp_WorkOrder_List,PENDING,Medium,Shows open / in-progress / on-hold
+TC-027,Ticket List,Export tickets to CSV,Download button,Frontend only,PENDING,Low,CSV/Excel export
+TC-028,Ticket List,KPI cards show totals from API,GET /dashboard/summary,tkt_usp_Dashboard_Summary,PENDING,High,Cards show DB totals not page counts
+TC-029,Ticket List,Footer shows X of Y tickets,GET /workorders,tkt_usp_WorkOrder_List,PENDING,High,"Should show ""Showing 1-20 of N tickets"""
+TC-030,Ticket Detail,Ticket detail loads,GET /workorders/{id},tkt_usp_WorkOrder_GetById,PENDING,Critical,All fields render correctly
+TC-031,Ticket Detail,Ticket with null statusName,GET /workorders/{id},tkt_usp_WorkOrder_GetById,PENDING,High,Null-safe rendering
+TC-032,Ticket Detail,Conversations list loads,GET /workorders/{id}/conversations,tkt_usp_Conversation_ListByWorkOrderId,PENDING,High,Shows conversation thread
+TC-033,Ticket Detail,Conversation detail modal,GET /conversations/{id},tkt_usp_Conversation_GetById,PENDING,High,Shows full email body and headers
+TC-034,Ticket Detail,Attachments list loads,GET /workorders/{id}/attachments,tkt_Sp_get_attchment_list,PENDING,High,Shows attachment list
+TC-035,Ticket Detail,Download attachment,GET /attachments/{path},Static file,PENDING,Medium,File download works
+TC-036,Ticket Detail,Update history loads,GET /workorders/{id}/history,tkt_usp_WorkOrder_GetUpdateHistory,PENDING,Medium,Shows field change history
+TC-037,Ticket Detail,On-hold history loads,GET /workorders/{id}/onhold-history,tkt_usp_WorkOrder_GetOnHoldHistory,PENDING,Medium,Shows hold periods with durations
+TC-038,Ticket Detail,Approval tracking loads,GET /approvals/workorder/{id},tkt_usp_Approval_GetByWorkOrderId,PENDING,High,Shows approval list with sequence
+TC-039,Ticket Detail,Requester info shows correctly,-,EMPLOYEE_LIST / Requester view,PENDING,Medium,Requester name + email + department
+TC-040,Ticket Create,Create new ticket form loads,GET /lookup/categories + priorities + sites + modes + requestTypes,Multiple lookup SPs,PENDING,Critical,All dropdowns populate
+TC-041,Ticket Create,Submit new ticket,POST /workorders,tkt_usp_WorkOrder_Create,PENDING,Critical,Creates ticket with SLA due date
+TC-042,Ticket Create,Auto-assignment on create,POST /workorders,tkt_usp_WorkOrder_GetNextConsultantByCategory,PENDING,High,Assigns consultant based on category mapping
+TC-043,Ticket Create,Authorized requester check,GET /workorders/authorized-requesters,tkt_usp_AuthorizedRequester_Check,PENDING,High,Only authorized users can create tickets
+TC-044,Ticket Create,Requester search autocomplete,GET /lookup/requesters?search=X,tkt_usp_Requester_Search,PENDING,Medium,Searches EMPLOYEE_LIST
+TC-045,Ticket Create,SubCategory loads on Category select,GET /lookup/subcategories/{id},tkt_usp_SubCategory_ListByCategory,PENDING,Medium,Dropdown refreshes on category change
+TC-046,Status Change,Change status to In Progress,PATCH /workorders/{id}/status,tkt_usp_WorkOrder_UpdateStatus,PENDING,Critical,Status updates and history logged
+TC-047,Status Change,Put ticket On Hold with reason,PATCH /workorders/{id}/status,tkt_usp_WorkOrder_UpdateStatus,PENDING,Critical,On-hold history entry created
+TC-048,Status Change,Resume from On Hold,PATCH /workorders/{id}/status,tkt_usp_WorkOrder_UpdateStatus,PENDING,High,Hold end time updated
+TC-049,Status Change,Resolve with resolution text,PATCH /workorders/{id}/status,tkt_usp_WorkOrder_UpdateStatus,PENDING,Critical,Resolution saved + resolved time set
+TC-050,Status Change,Cancel with reason,PATCH /workorders/{id}/status,tkt_usp_WorkOrder_UpdateStatus,PENDING,High,Cancelled reason saved
+TC-051,Status Change,Status reason dropdown loads,GET /lookup/statusreasons/{statusId},tkt_usp_StatusReason_ListByStatus,PENDING,Medium,Predefined reasons for On Hold / Cancel
+TC-052,Category Change,Change ticket category,PUT /workorders/{id},tkt_usp_WorkOrder_Update,PENDING,High,Category updated + SLA recalculated
+TC-053,Category Change,SLA info shown on category select,GET /sla/category/{id},tkt_usp_SLA_GetByCategory,PENDING,Medium,Shows new SLA before confirming
+TC-054,Approvals,Send for approval (single),POST /approvals,tkt_usp_Approval_Create,PENDING,Critical,Creates approval + sets ticket On Hold
+TC-055,Approvals,Send for approval (multi-stage),POST /approvals,tkt_usp_Approval_Create,PENDING,High,Multiple approvers in sequence
+TC-056,Approvals,Approve a request,PATCH /approvals/{id}/status,tkt_usp_Approval_UpdateStatus,PENDING,Critical,Status changes to Approved
+TC-057,Approvals,Reject with comments,PATCH /approvals/{id}/status,tkt_usp_Approval_UpdateStatus,PENDING,Critical,Status changes to Rejected + comments saved
+TC-058,Approvals,Approval email sent,Email trigger,EmailService,PENDING,High,Email notification to approver
+TC-059,Conversations,Reply to conversation,POST /conversations/reply,tkt_usp_Conversation_Create,PENDING,High,Reply sent + appears in list
+TC-060,Conversations,Reply with attachment,POST /conversations/reply (multipart),tkt_usp_Conversation_Create + tkt_usp_ConversationAttachment_Insert,PENDING,Medium,File uploaded and linked
+TC-061,SLA Management,SLA list loads,GET /sla,tkt_usp_SLA_List,PENDING,High,Shows all SLA rules with categories
+TC-062,SLA Management,Create new SLA rule,POST /sla,tkt_usp_SLA_Create,PENDING,High,New SLA with category + resolution time
+TC-063,SLA Management,Edit SLA rule,PUT /sla/{id},tkt_usp_SLA_Update,PENDING,Medium,Update name / category / days / hours / active
+TC-064,SLA Management,Delete SLA rule,DELETE /sla/{id},tkt_usp_SLA_Delete,PENDING,Low,Soft delete (IsActive=0)
+TC-065,SLA Management,Category dropdown enabled in edit,Frontend,None,PENDING,Medium,Not disabled when editing existing SLA
+TC-066,Holidays,Holiday list loads,GET /holidays,tkt_usp_Holiday_List,PENDING,Medium,Shows all holidays
+TC-067,Holidays,Add holiday,POST /holidays,tkt_usp_Holiday_Create,PENDING,Medium,New holiday created
+TC-068,Holidays,Delete holiday,DELETE /holidays/{id},tkt_usp_Holiday_Delete,PENDING,Low,Holiday removed
+TC-069,Working Hours,Working hours loads,GET /holidays/workinghours,tkt_usp_WorkingHours_Get,PENDING,Medium,Shows current schedule
+TC-070,Working Hours,Update working hours,PUT /holidays/workinghours,tkt_usp_WorkingHours_Update,PENDING,Medium,Schedule saved
+TC-071,User Management,User list loads,GET /users?pageSize=100,tkt_usp_User_List,PENDING,Critical,Shows all users with roles
+TC-072,User Management,Create new user,POST /users,tkt_usp_User_Create,PENDING,High,New user with role assignment
+TC-073,User Management,Edit user,PUT /users/{id},tkt_usp_User_Update,PENDING,High,Update name / email / role / active
+TC-074,User Management,Reset password,PATCH /users/{id}/password,tkt_usp_User_ResetPassword,PENDING,High,New password hash saved
+TC-075,User Management,Toggle user active/inactive,PATCH /users/{id}/active,tkt_usp_User_ToggleActive,PENDING,Medium,User deactivated / activated
+TC-076,User Management,Authorized requester toggle,POST /workorders/authorized-requesters,tkt_usp_AuthorizedRequester_Upsert,PENDING,Medium,Allow / disallow ticket creation
+TC-077,Role Management,Role list loads,GET /roles,tkt_usp_Role_List,PENDING,High,Shows all roles
+TC-078,Role Management,Create new role,POST /roles,tkt_usp_Role_Create,PENDING,Medium,New role with ticket scope
+TC-079,Role Management,Edit role + permissions,PUT /roles/{id} + POST /roles/{id}/permissions,tkt_usp_Role_Update + tkt_usp_RolePermission_Save,PENDING,Medium,Role updated with permissions
+TC-080,Role Management,Permission list loads,GET /roles/permissions,tkt_usp_Permission_GetAll,PENDING,Medium,All permission groups shown (Tickets / SLA / Holidays / Users / Roles)
+TC-081,Role-Based Access,Sidebar filters by permissions,Frontend,JWT permission claim,PENDING,Critical,Menu items hide based on role
+TC-082,Role-Based Access,Route guards block unauthorized access,Frontend,App.tsx PermissionRoute,PENDING,Critical,Direct URL blocked if no permission
+TC-083,Role-Based Access,Admin sees all menu items,Frontend,Admin bypass,PENDING,Critical,Admin bypasses all permission checks
+TC-084,Role-Based Access,Manager menu visibility,Frontend,JWT,PENDING,High,Based on Manager role permissions
+TC-085,Role-Based Access,Consultant menu visibility,Frontend,JWT,PENDING,High,Based on Consultant role permissions
+TC-086,Role-Based Access,BPO menu visibility,Frontend,JWT,PENDING,High,Based on BPO role permissions
+TC-087,Role-Based Access,User menu visibility,Frontend,JWT,PENDING,High,Based on User role permissions
+TC-088,Settings,Auto-assignment mapping loads,GET /lookup/auto-assign-mapping,tkt_usp_AutoAssignMapping_List,PENDING,Medium,Digit-to-consultant mapping
+TC-089,Settings,Save auto-assignment mapping,POST /lookup/auto-assign-mapping,tkt_usp_AutoAssignMapping_Save,PENDING,Medium,Mapping saved
+TC-090,Settings,Theme toggle (light/dark),Frontend only,None,PENDING,Low,Theme persists across sessions
+TC-091,Reports,Contract tracking report loads,GET /workorders/contract-tracking,tkt_usp_ContractTracking_List,PENDING,Medium,Returns all tickets with SLA metrics (not empty)
+TC-092,Reports,Report filter by consultant,GET /workorders/contract-tracking?technicianId={id},tkt_usp_ContractTracking_List,PENDING,Medium,Filters by technician
+TC-093,Reports,Report filter by status,Frontend client-side,None,PENDING,Medium,Status dropdown filter
+TC-094,Reports,Report export to CSV,Frontend,None,PENDING,Low,Download CSV with all 15 columns
+TC-095,Reports,Response Time / Resolution Time populated,-,WO_update_history + COMPLETEDTIME,PENDING,Medium,Computed from ticket history
+TC-096,Reports,Overdue flag correct,-,WorkOrder.DUEBYTIME,PENDING,Medium,YES/NO per row
+TC-097,Reports,Age bucket populated,Frontend,None,PENDING,Low,0-3d / 4-7d / 8-14d / 15-30d / 30d+
+TC-098,Health,Health check endpoint,GET /api/health,None,PENDING,Low,Returns healthy status
+TC-099,Health,Welcome endpoint,GET /api,None,PENDING,Low,Returns app info
+TC-100,Health,DB health check on startup,Startup,DatabaseHealthCheck.cs,PENDING,Medium,Logs missing tables/SPs + seeds admin users
+TC-101,Deployment,Frontend config.json reads correctly,/config.json,None,PENDING,Critical,apiBaseUrl from config.json — no hardcoded URLs
+TC-102,Deployment,IIS routing works,All routes,web.config,PENDING,Critical,/api/* reaches backend
+TC-103,Deployment,Static files serve correctly,/assets/*,IIS static files,PENDING,Critical,JS/CSS bundles load
+TC-104,Deployment,SPA fallback works,/tickets/{id},MapFallbackToFile,PENDING,High,Direct URL navigation works
+TC-105,Deployment,EDPConnection to Intranet_live,Backend config,ConnectionStrings.EDPConnection,PENDING,Critical,Separate DB connection for SSO
+TC-106,Deployment,All v2 tables created,DB check,migration,PENDING,Critical,AuthorizedRequester / AutoAssignMapping / ContractTracking / EmailConfig / EmailMessage / EmailFormat
+TC-107,Deployment,WorkOrder ALTER columns exist,DB check,migration,PENDING,High,CounterPartySignatoryEmail + CommercialSummary + 3 boolean flags
+TC-108,Deployment,SLADefinition CategoryId populated,DB check,Manual UPDATE,PENDING,High,Existing SLAs mapped from WorkOrder usage data
