@@ -11,6 +11,9 @@ public class UserListRequest
     public bool? IsActive { get; set; }
     public string? SortBy { get; set; } = "CreatedDate";
     public string? SortDirection { get; set; } = "DESC";
+    // Set by the controller from the JWT role claim (NOT trusted from the client):
+    // Admins are ghost users, so non-admin viewers never see Admin rows.
+    public bool ViewerIsAdmin { get; set; } = true;
 }
 
 public class UserListResponse
@@ -32,6 +35,8 @@ public class UserListItemDTO
     public int? RoleId { get; set; }
     public bool IsActive { get; set; }
     public DateTime? CreatedDate { get; set; }
+    public int? LineManagerUserId { get; set; }
+    public string? LineManagerName { get; set; }
 }
 
 public class CreateUserRequest
@@ -41,6 +46,7 @@ public class CreateUserRequest
     public string? Email { get; set; }
     public string? FullName { get; set; }
     public int RoleId { get; set; }
+    public int? LineManagerUserId { get; set; }
 }
 
 public class UpdateUserRequest
@@ -49,6 +55,7 @@ public class UpdateUserRequest
     public string? FullName { get; set; }
     public int RoleId { get; set; }
     public bool IsActive { get; set; } = true;
+    public int? LineManagerUserId { get; set; }
 }
 
 public class ResetPasswordRequest
@@ -73,6 +80,8 @@ public class RoleDTO
     public string TicketScope { get; set; } = "all";
     public List<string> Permissions { get; set; } = new();
     public List<int> PermissionIds { get; set; } = new();
+    // Business-Unit scope. Empty => unrestricted (all BUs). Non-empty => restricted to these BUs.
+    public List<long> BusinessUnitIds { get; set; } = new();
 }
 
 public class RoleSelectDTO
@@ -87,6 +96,8 @@ public class CreateRoleRequest
     public string? Description { get; set; }
     public string TicketScope { get; set; } = "all";
     public List<int> PermissionIds { get; set; } = new();
+    // Empty => unrestricted (all BUs). Non-empty => restricted to these BUs.
+    public List<long> BusinessUnitIds { get; set; } = new();
 }
 
 public class UpdateRoleRequest
@@ -96,6 +107,8 @@ public class UpdateRoleRequest
     public bool IsActive { get; set; } = true;
     public string TicketScope { get; set; } = "all";
     public List<int> PermissionIds { get; set; } = new();
+    // Empty => unrestricted (all BUs). Non-empty => restricted to these BUs.
+    public List<long> BusinessUnitIds { get; set; } = new();
 }
 
 // --- Permission DTOs ---

@@ -11,4 +11,7 @@ public class User
     public int? RoleId { get; set; }
     public bool IsActive { get; set; } = true;
     public DateTime? CreatedDate { get; set; }
+    // Line manager (self-reference) — notified on SLA escalation.
+    public int? LineManagerUserId { get; set; }
+    public string? LineManagerName { get; set; }
 }

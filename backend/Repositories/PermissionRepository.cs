@@ -57,6 +57,17 @@ public class PermissionRepository : BaseRepository, IPermissionRepository
         });
     }
 
+    // All roles' permissions in one round-trip (for the roles list; avoids N+1).
+    public async Task<IEnumerable<(int RoleId, int PermissionId, string PermissionKey)>> GetRolePermissionMapAsync()
+    {
+        using var connection = CreateConnection();
+        var rows = await connection.QueryAsync<dynamic>(
+            "usp_RolePermission_GetAllMap",
+            commandType: CommandType.StoredProcedure
+        );
+        return rows.Select(r => ((int)r.RoleId, (int)r.PermissionId, (string)r.PermissionKey)).ToList();
+    }
+
     public async Task<IEnumerable<string>> GetPermissionKeysByUserIdAsync(int userId)
     {
         using var connection = CreateConnection();
@@ -82,5 +93,18 @@ public class PermissionRepository : BaseRepository, IPermissionRepository
         // Read second result set (ticket scope)
         var ticketScope = await multi.ReadFirstOrDefaultAsync<string>();
         return ticketScope ?? "all";
+    }
+
+    public async Task<string?> GetBusinessUnitScopeByUserIdAsync(long userId)
+    {
+        using var connection = CreateConnection();
+        var buIds = await connection.QueryAsync<long>(
+            "usp_RoleBusinessUnit_GetByUserId",
+            new { UserId = userId },
+            commandType: CommandType.StoredProcedure
+        );
+        var list = buIds.ToList();
+        // No rows => role is unrestricted (all BUs). Return null so callers skip filtering.
+        return list.Count == 0 ? null : string.Join(",", list);
     }
 }

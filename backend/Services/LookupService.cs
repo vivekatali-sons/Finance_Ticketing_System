@@ -105,6 +105,25 @@ public class LookupService : ILookupService
         return bus.Select(MapBusinessUnitToLookup);
     }
 
+    // ── Finance universal taxonomy cascade ──
+    public Task<IEnumerable<FinanceSectionDTO>> GetFinanceSectionsAsync(long? businessUnitId = null)
+        => _lookupRepository.GetFinanceSectionsAsync(businessUnitId);
+
+    public Task<IEnumerable<FinanceTaxNameDTO>> GetFinanceMainCategoriesAsync(long businessUnitId, int sectionId)
+        => _lookupRepository.GetFinanceMainCategoriesAsync(businessUnitId, sectionId);
+
+    public Task<IEnumerable<FinanceTaxNameDTO>> GetFinanceSubCategoriesAsync(long businessUnitId, int sectionId, string mainCatName)
+        => _lookupRepository.GetFinanceSubCategoriesAsync(businessUnitId, sectionId, mainCatName);
+
+    public Task<IEnumerable<FinanceTaxItemDTO>> GetFinanceItemsAsync(long businessUnitId, int sectionId, string mainCatName, string subCatName)
+        => _lookupRepository.GetFinanceItemsAsync(businessUnitId, sectionId, mainCatName, subCatName);
+
+    public Task<IEnumerable<EmailSuggestionDTO>> GetEmailSuggestionsAsync(string q)
+        => _lookupRepository.GetEmailSuggestionsAsync(q);
+
+    public async Task<DueDatePreviewDTO> PreviewDueDateAsync(int slaDays)
+        => new() { SlaDays = slaDays, DueDate = await _lookupRepository.PreviewDueDateAsync(slaDays) };
+
     public async Task<IEnumerable<BusinessUnitDTO>> GetAllBusinessUnitsAsync()
     {
         var bus = await _lookupRepository.GetAllBusinessUnitsAsync();
@@ -122,7 +141,7 @@ public class LookupService : ILookupService
         var trimmedName = (request.Name ?? "").Trim();
         if (string.IsNullOrWhiteSpace(trimmedName))
             throw new ArgumentException("Business unit name is required.");
-        var created = await _lookupRepository.CreateBusinessUnitAsync(trimmedName, request.BUGroup?.Trim(), request.IsActive);
+        var created = await _lookupRepository.CreateBusinessUnitAsync(trimmedName, request.BUCode?.Trim(), request.IsActive);
         return MapBusinessUnitToDto(created);
     }
 
@@ -131,7 +150,7 @@ public class LookupService : ILookupService
         var trimmedName = (request.Name ?? "").Trim();
         if (string.IsNullOrWhiteSpace(trimmedName))
             throw new ArgumentException("Business unit name is required.");
-        var updated = await _lookupRepository.UpdateBusinessUnitAsync(businessUnitId, trimmedName, request.BUGroup?.Trim(), request.IsActive);
+        var updated = await _lookupRepository.UpdateBusinessUnitAsync(businessUnitId, trimmedName, request.BUCode?.Trim(), request.IsActive);
         return MapBusinessUnitToDto(updated);
     }
 
@@ -141,11 +160,13 @@ public class LookupService : ILookupService
     public Task DeleteBusinessUnitAsync(long businessUnitId)
         => _lookupRepository.DeleteBusinessUnitAsync(businessUnitId);
 
+    // Description carries the BU short code so the New Ticket form's BU
+    // dropdown can both display and search by code (e.g. "ASH", "EAC AUH").
     private static LookupItem MapBusinessUnitToLookup(BusinessUnitDefinition b) => new()
     {
         Id = b.BusinessUnitId,
         Name = b.BusinessUnitName ?? "",
-        Description = b.BUGroup,
+        Description = b.BUCode,
         IsActive = b.IsActive
     };
 
@@ -153,7 +174,7 @@ public class LookupService : ILookupService
     {
         Id = b.BusinessUnitId,
         Name = b.BusinessUnitName ?? "",
-        BUGroup = b.BUGroup,
+        BUCode = b.BUCode,
         IsActive = b.IsActive
     };
 
@@ -283,4 +304,11 @@ public class LookupService : ILookupService
             IsActive = m.IsActive
         });
     }
+
+    // Straight pass-through: the SP already returns exactly what the filter dropdowns need.
+    public async Task<TicketFilterOptionsDTO> GetTicketFilterOptionsAsync()
+        => await _lookupRepository.GetTicketFilterOptionsAsync();
+
+    public async Task<TaskFilterOptionsDTO> GetTaskFilterOptionsAsync()
+        => await _lookupRepository.GetTaskFilterOptionsAsync();
 }

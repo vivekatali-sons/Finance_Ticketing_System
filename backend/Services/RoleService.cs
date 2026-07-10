@@ -18,15 +18,20 @@ public class RoleService : IRoleService
 
     public async Task<IEnumerable<RoleDTO>> GetAllAsync()
     {
+        // Fetch roles + the full permission/BU maps in 3 round-trips total (was an
+        // N+1: 3 SP calls per role => 75 sequential remote round-trips, ~4.5s).
         var roles = await _roleRepository.GetAllAsync();
-        var roleDtos = new List<RoleDTO>();
+        var permMap = (await _permissionRepository.GetRolePermissionMapAsync())
+            .GroupBy(x => x.RoleId)
+            .ToDictionary(g => g.Key, g => g.ToList());
+        var buMap = (await _roleRepository.GetAllBusinessUnitMapAsync())
+            .GroupBy(x => x.RoleId)
+            .ToDictionary(g => g.Key, g => g.Select(x => x.BusinessUnitId).ToList());
 
-        foreach (var r in roles)
+        return roles.Select(r =>
         {
-            var permissions = (await _permissionRepository.GetPermissionKeysByRoleIdAsync(r.RoleId)).ToList();
-            var permissionIds = (await _permissionRepository.GetPermissionIdsByRoleIdAsync(r.RoleId)).ToList();
-
-            roleDtos.Add(new RoleDTO
+            var perms = permMap.TryGetValue(r.RoleId, out var p) ? p : new();
+            return new RoleDTO
             {
                 RoleId = r.RoleId,
                 RoleName = r.RoleName,
@@ -34,12 +39,11 @@ public class RoleService : IRoleService
                 IsActive = r.IsActive,
                 CreatedDate = r.CreatedDate,
                 TicketScope = r.TicketScope,
-                Permissions = permissions,
-                PermissionIds = permissionIds
-            });
-        }
-
-        return roleDtos;
+                Permissions = perms.Select(x => x.PermissionKey).Distinct().ToList(),
+                PermissionIds = perms.Select(x => x.PermissionId).Distinct().ToList(),
+                BusinessUnitIds = buMap.TryGetValue(r.RoleId, out var b) ? b : new()
+            };
+        }).ToList();
     }
 
     public async Task<IEnumerable<RoleSelectDTO>> GetActiveListAsync()
@@ -54,6 +58,7 @@ public class RoleService : IRoleService
 
         var permissions = (await _permissionRepository.GetPermissionKeysByRoleIdAsync(roleId)).ToList();
         var permissionIds = (await _permissionRepository.GetPermissionIdsByRoleIdAsync(roleId)).ToList();
+        var businessUnitIds = (await _roleRepository.GetBusinessUnitIdsAsync(roleId)).ToList();
 
         return new RoleDTO
         {
@@ -64,7 +69,8 @@ public class RoleService : IRoleService
             CreatedDate = role.CreatedDate,
             TicketScope = role.TicketScope,
             Permissions = permissions,
-            PermissionIds = permissionIds
+            PermissionIds = permissionIds,
+            BusinessUnitIds = businessUnitIds
         };
     }
 
@@ -80,6 +86,9 @@ public class RoleService : IRoleService
         {
             await _permissionRepository.SaveRolePermissionsAsync(newRoleId, request.PermissionIds, request.TicketScope);
         }
+
+        // Save Business-Unit scope (empty CSV => unrestricted / all BUs).
+        await _roleRepository.SaveBusinessUnitIdsAsync(newRoleId, string.Join(",", request.BusinessUnitIds));
 
         return newRoleId;
     }
@@ -104,6 +113,9 @@ public class RoleService : IRoleService
 
         // Save permissions
         await _permissionRepository.SaveRolePermissionsAsync(roleId, request.PermissionIds, request.TicketScope);
+
+        // Save Business-Unit scope (empty CSV => unrestricted / all BUs).
+        await _roleRepository.SaveBusinessUnitIdsAsync(roleId, string.Join(",", request.BusinessUnitIds));
 
         return result2;
     }

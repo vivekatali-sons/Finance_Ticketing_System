@@ -4,13 +4,13 @@ import type { ApiResponse } from '@/types'
 export interface BusinessUnit {
   id: number
   name: string
-  buGroup?: string
+  buCode?: string
   isActive: boolean
 }
 
 export interface BusinessUnitWriteRequest {
   name: string
-  buGroup?: string
+  buCode?: string
   isActive: boolean
 }
 

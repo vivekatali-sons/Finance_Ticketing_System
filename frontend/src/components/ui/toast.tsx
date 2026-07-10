@@ -1,4 +1,4 @@
-import { useState, useCallback, createContext, useContext, type ReactNode } from 'react'
+import { useState, useCallback, useEffect, createContext, useContext, type ReactNode } from 'react'
 import { CheckCircle2, AlertCircle, Info, X } from 'lucide-react'
 
 type ToastType = 'success' | 'error' | 'info'
@@ -21,6 +21,15 @@ const ToastContext = createContext<ToastContextType | undefined>(undefined)
 
 let idCounter = 0
 
+// Imperative bridge: lets non-component code (e.g. the file-download helper in
+// services/api.ts, which can't call the useToast hook) raise a standard toast.
+// The live ToastProvider registers its handler here on mount.
+type NotifyFn = (message: string, type: ToastType) => void
+let externalNotify: NotifyFn | null = null
+export function notifyToast(message: string, type: ToastType = 'info') {
+  externalNotify?.(message, type)
+}
+
 export function ToastProvider({ children }: { children: ReactNode }) {
   const [toasts, setToasts] = useState<Toast[]>([])
 
@@ -33,6 +42,12 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   const remove = useCallback((id: number) => {
     setToasts(prev => prev.filter(t => t.id !== id))
   }, [])
+
+  // Wire the imperative bridge so services (download helper) can toast too.
+  useEffect(() => {
+    externalNotify = (msg, type) => addToast(msg, type)
+    return () => { externalNotify = null }
+  }, [addToast])
 
   const toast = {
     success: (msg: string) => addToast(msg, 'success'),

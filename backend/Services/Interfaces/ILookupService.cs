@@ -5,6 +5,14 @@ namespace TicketingSystem.API.Services.Interfaces;
 
 public interface ILookupService
 {
+    // Finance universal taxonomy cascade
+    Task<IEnumerable<FinanceSectionDTO>> GetFinanceSectionsAsync(long? businessUnitId = null);
+    Task<IEnumerable<FinanceTaxNameDTO>> GetFinanceMainCategoriesAsync(long businessUnitId, int sectionId);
+    Task<IEnumerable<FinanceTaxNameDTO>> GetFinanceSubCategoriesAsync(long businessUnitId, int sectionId, string mainCatName);
+    Task<IEnumerable<FinanceTaxItemDTO>> GetFinanceItemsAsync(long businessUnitId, int sectionId, string mainCatName, string subCatName);
+    Task<IEnumerable<EmailSuggestionDTO>> GetEmailSuggestionsAsync(string q);
+    Task<DueDatePreviewDTO> PreviewDueDateAsync(int slaDays);
+
     Task<LookupsBundle> GetFilterLookupsAsync();
     Task<IEnumerable<LookupItem>> GetStatusesAsync();
     Task<IEnumerable<LookupItem>> GetActiveStatusesAsync();
@@ -32,4 +40,6 @@ public interface ILookupService
     Task<IEnumerable<LookupItem>> GetSitesAsync();
     Task<IEnumerable<LookupItem>> GetRequestTypesAsync();
     Task<IEnumerable<LookupItem>> GetModesAsync();
+    Task<TicketFilterOptionsDTO> GetTicketFilterOptionsAsync();
+    Task<TaskFilterOptionsDTO> GetTaskFilterOptionsAsync();
 }

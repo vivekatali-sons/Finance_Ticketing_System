@@ -56,4 +56,32 @@ public class EmailRepository : BaseRepository, IEmailRepository
             new { MaxCount = maxCount }
         );
     }
+
+    public async Task<int> AddOutboxAttachmentAsync(string originalName, string? mimetype, string contentBase64)
+    {
+        return await QueryFirstOrDefaultAsync<int>(
+            "usp_FinanceOutbox_AddAttachment",
+            new { originalName, mimetype, contentBase64 }
+        );
+    }
+
+    public async Task<int> EnqueueOutboxAsync(long? workOrderId, string mode, string toEmail, string? ccEmail,
+        string? bccEmail, string subject, string htmlBody, string? inReplyTo = null, string? attachmentIds = null)
+    {
+        return await QueryFirstOrDefaultAsync<int>(
+            "usp_FinanceOutbox_Enqueue",
+            new
+            {
+                workOrderId,
+                mode,
+                toEmail,
+                ccEmail,
+                bccEmail,
+                subject,
+                htmlBody,
+                inReplyTo,
+                attachmentIds
+            }
+        );
+    }
 }

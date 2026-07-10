@@ -15,6 +15,29 @@ public class SLAListItemDTO
     public bool IsActive { get; set; }
 }
 
+// Server-side paged/filtered SLA list (the SLA Configuration page). Section is the
+// Finance section code (AP/AR/BRS/FA); Search matches category/sub-category/item.
+public class SLAListRequest
+{
+    public string? Section { get; set; }
+    public string? Search { get; set; }
+    public bool OnlyBlank { get; set; } = false;
+    public int Page { get; set; } = 1;
+    public int PageSize { get; set; } = 25;
+}
+
+public class SLAListResponse
+{
+    public List<SLAListItemDTO> Items { get; set; } = new();
+    public int TotalCount { get; set; }
+    // GLOBAL count of active items with no SLA (for the top warning banner), independent
+    // of the current page/section filter.
+    public int BlankCount { get; set; }
+    public int Page { get; set; }
+    public int PageSize { get; set; }
+    public int TotalPages => PageSize > 0 ? (int)Math.Ceiling((double)TotalCount / PageSize) : 0;
+}
+
 // Finance SLAs are keyed by Item (the taxonomy leaf). Category + SubCategory
 // IDs aren't needed in the create payload — they're derived from the Item.
 public class CreateSLARequest
@@ -82,6 +105,26 @@ public class CreateHolidayRequest
 {
     public DateTime HolidayDate { get; set; }
     public string? Description { get; set; }
+}
+
+public class TechnicianLeaveDTO
+{
+    public int LeaveId { get; set; }
+    public long UserId { get; set; }
+    public string? UserName { get; set; }
+    public DateTime FromDate { get; set; }
+    public DateTime ToDate { get; set; }
+    public string? Reason { get; set; }
+    public DateTime CreatedDate { get; set; }
+    public bool IsCurrent { get; set; }
+}
+
+public class CreateTechnicianLeaveRequest
+{
+    public long UserId { get; set; }
+    public DateTime FromDate { get; set; }
+    public DateTime ToDate { get; set; }
+    public string? Reason { get; set; }
 }
 
 public class WorkingHoursDTO

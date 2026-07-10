@@ -1,0 +1,87 @@
+﻿Section;Main Category;Sub Category;Item;Tasks 1
+AP;INVOICE BOOKING;Regular Supplier Invoice Booking;Regular Supplier Invoice Booking;Regular Supplier Invoice Booking
+AP;INVOICE BOOKING;Utilities Invoice Booking;Utilities Invoice Booking;Utilities Invoice Booking
+AP;INVOICE BOOKING;Internal Memo;Internal Memo;Internal Memo
+AP;INVOICE BOOKING;Insurance;Insurance;Insurance
+AP;INVOICE BOOKING;Intercompany;Intercompany;Intercompany
+AP;RECONCILIATION;Supplier Reconciliation;Supplier Reconciliation;Supplier Reconciliation
+AP;PAYMENTS;Advance Payment to Supplier;Advance Payment to Supplier;Advance Payment to Supplier
+AP;PAYMENTS;Subcontractor;Subcontractor;Subcontractor
+AP;PAYMENTS;Employees Payments;Employees Payments;Employees Payments
+AP;PAYMENTS;Related Party;Related Party;Related Party
+AP;PAYMENTS;Salary Funds (exceptional);Salary Funds (exceptional);Salary Funds (exceptional)
+AP;PAYMENTS;Zero Payment / AP-AR Netting(Clearing);Zero Payment / AP-AR Netting(Clearing);Zero Payment / AP-AR Netting(Clearing)
+AP;PAYMENTS;PETTY CASH REIMBURSEMENT;PETTY CASH REIMBURSEMENT;PETTY CASH REIMBURSEMENT
+AP;PETTY CASH;ER BOOKING;ER BOOKING;ER BOOKING
+AP;Monthly Reports;GR/IR Report;GR/IR Report;GR/IR Report
+AP;Monthly Reports;Advances to Supplier Report;Advances to Supplier Report;Advances to Supplier Report
+AP;Monthly Reports;Payables Aging Report;Payables Aging Report;Payables Aging Report
+AP;Inquiries/Follow-up;Queries;Queries;Queries
+AP;Inquiries/Follow-up;Follow ups;Follow ups;Follow ups
+AP;Inquiries/Follow-up;Others;Others;Others
+AP;Vendor Management;Vendor Creation (Employees);Vendor Creation (Employees);Vendor Creation (Employees)
+BRS;BANK RECONCILIATION;Bank Reconciliation;Bank Reconciliation;Bank Reconciliation
+BRS;BANK RECONCILIATION;Bank Statement Upload;Bank Statement Upload;Bank Statement Upload
+BRS;BANK RECONCILIATION;BRS Control Sheet (Automotive Division);BRS Control Sheet (Automotive Division);BRS Control Sheet (Automotive Division)
+BRS;BANK RECONCILIATION;BRS Ageing (Automotive Division);BRS Ageing (Automotive Division);BRS Ageing (Automotive Division)
+BRS;POSTINGS;Bank GL Posting  (Automotive Division);Bank GL Posting  (Automotive Division);Bank GL Posting  (Automotive Division)
+BRS;OTHERS;Customer Payment Inquiry  (Automotive Division);Customer Payment Inquiry  (Automotive Division);Customer Payment Inquiry  (Automotive Division)
+BRS;OTHERS;Unposted Customer Payment Inquiry  (Automotive Division);Unposted Customer Payment Inquiry  (Automotive Division);Unposted Customer Payment Inquiry  (Automotive Division)
+BRS;OTHERS;Unreconcile Request;Unreconcile Request;Unreconcile Request
+FA;Asset Capitalisation ;Asset code for GRN;Asset code for GRN;Asset code for GRN
+FA;Asset Capitalisation ;Asset Capitalisation ;Asset Capitalisation ;Asset Capitalisation 
+FA;Asset Capitalisation ;Project Capitalisation;Project Capitalisation;Project Capitalisation
+FA;Asset Disposal;Disposal / Retirement;Disposal / Retirement;Disposal / Retirement
+FA;Asset Disposal;Scrap / Customer Sale;Scrap / Customer Sale;Scrap / Customer Sale
+FA;Asset Disposal;Disposal/Transfer towards to Inventory;Disposal/Transfer towards to Inventory;Disposal/Transfer towards to Inventory
+FA;Asset Disposal;Write off Asset;Write off Asset;Write off Asset
+FA;Budget Confirmation;Budget Confirmation;Budget Confirmation;Budget Confirmation
+FA;Budget Confirmation;Budget Balance;Budget Balance;Budget Balance
+FA;FA GL postings;FA GL postings;FA GL postings;FA GL postings
+FA;NBV - Book Value of Asset;NBV for few Vehicle;NBV for few Vehicle;NBV for few Vehicle
+FA;NBV - Book Value of Asset;NBV for Bulk Vehicle;NBV for Bulk Vehicle;NBV for Bulk Vehicle
+FA;Reports;FAR / Fixed Asset Register;FAR / Fixed Asset Register;FAR / Fixed Asset Register
+FA;Reports;TB Vs FAR Recon;TB Vs FAR Recon;TB Vs FAR Recon
+FA;Reports;Variance Analysis;Variance Analysis;Variance Analysis
+FA;Reports;Fixed Asset Schedule;Fixed Asset Schedule;Fixed Asset Schedule
+FA;Reports;BDP Report ;BDP Report ;BDP Report 
+FA;Reports;FA Insurance Data Report;FA Insurance Data Report;FA Insurance Data Report
+FA;Reports;Depreciation Forecast Report;Depreciation Forecast Report;Depreciation Forecast Report
+FA;Others;Rectification / Correction;Rectification / Correction;Rectification / Correction
+FA;Others;Internal / External / QHSE Audit Requirement;Internal / External / QHSE Audit Requirement;Internal / External / QHSE Audit Requirement
+FA;Others;Asset Tagging  / Counting / Reports;Asset Tagging  / Counting / Reports;Asset Tagging  / Counting / Reports
+FA;Asset Capitalisation ;Dummy Asset code for PR;Dummy Asset code for PR;Dummy Asset code for PR
+AR;Allocating and Clearing;Allocating and Clearing;Allocating and Clearing;Allocating and Clearing
+AR;Collection;Collection;Collection;Collection
+AR;Customer Refunds;Customer Refunds;Customer Refunds;Customer Refunds
+AR;Finance Confirmation;Finance Confirmation;Finance Confirmation;Finance Confirmation
+AR;Invoicing;Back-Charge;Back-Charge;Back-Charge
+AR;Issuing Credit Notes;Issuing Credit Notes;Issuing Credit Notes;Issuing Credit Notes
+AR;Jornal Voucher;Customer's Balance Trans.;Customer's Balance Trans.;Customer's Balance Trans.
+AR;Mortgage Upload / Release;Mortgage Upload / Release;Mortgage Upload / Release;Mortgage Upload / Release
+AR;Payment Calculation;Collection Incentives Cal.;Collection Incentives Cal.;Collection Incentives Cal.
+AR;Payment Calculation;PDC Calculation;PDC Calculation;PDC Calculation
+AR;Payment Calculation;Early Settlement Cal.;Early Settlement Cal.;Early Settlement Cal.
+AR;Reconciling;Recon. Gl Vs Aging;Recon. Gl Vs Aging;Recon. Gl Vs Aging
+AR;Reporting;Receivable Aging;Receivable Aging;Receivable Aging
+AR;Reporting;Quarterly AVME Report;Quarterly AVME Report;Quarterly AVME Report
+AR;Reporting;Credit Bal. Analysis;Credit Bal. Analysis;Credit Bal. Analysis
+AR;Reporting;Expected PDC Collection;Expected PDC Collection;Expected PDC Collection
+AR;Reviewing / Approving / Confirming;Approving Customer's Refund;Approving Customer's Refund;Approving Customer's Refund
+AR;Reviewing / Approving / Confirming;Approving Early Settlement;Approving Early Settlement;Approving Early Settlement
+AR;Reviewing / Approving / Confirming;Approving Invoice;Approving Invoice;Approving Invoice
+AR;Statement of Account (SOA);Statement of Account (SOA);Statement of Account (SOA);Statement of Account (SOA)
+AR;NOQODI Top Up;NOQODI Top Up;NOQODI Top Up;NOQODI Top Up
+AR;Invoicing;Invoicing;Invoicing;Invoicing
+AR;Customer Creation;Customer Creation;Customer Creation;Customer Creation
+AR;Payment Calculation;Payment Calculation;Payment Calculation;Payment Calculation
+AR;Staff Recovery;Staff Recovery;Staff Recovery;Staff Recovery
+AR;Tenancy Termination;Tenancy Termination;Tenancy Termination;Tenancy Termination
+AR;Reporting;Customer Summary Report;Customer Summary Report;Customer Summary Report
+AR;Closing AR Period;Closing AR Period;Closing AR Period;Closing AR Period
+AR;Reconciling;Reconciling;Reconciling;Reconciling
+AR;Reconciling;Recon. Clearing A/C;Recon. Clearing A/C;Recon. Clearing A/C
+AR;Reporting;Invoice Summary Report;Invoice Summary Report;Invoice Summary Report
+AR;Reviewing / Approving / Confirming;ICV Approving;ICV Approving;ICV Approving
+AR;Reporting;Reporting;Reporting;Reporting
+AR;Queries and Clarifications;Queries and Clarifications;Queries and Clarifications;Queries and Clarifications

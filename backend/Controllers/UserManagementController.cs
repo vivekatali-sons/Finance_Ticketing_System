@@ -22,6 +22,11 @@ public class UserManagementController : ControllerBase
     [RequirePermission("users.view")]
     public async Task<ActionResult<ApiResponse<UserListResponse>>> GetList([FromQuery] UserListRequest request)
     {
+        // Admins are ghost users: only an Admin viewer may see Admin rows. Derive from the
+        // JWT role claim and override whatever the client sent so it can't be spoofed.
+        request.ViewerIsAdmin = string.Equals(
+            User.FindFirst(System.Security.Claims.ClaimTypes.Role)?.Value, "Admin",
+            StringComparison.OrdinalIgnoreCase);
         var result = await _userManagementService.GetListAsync(request);
         return Ok(ApiResponse<UserListResponse>.Ok(result));
     }

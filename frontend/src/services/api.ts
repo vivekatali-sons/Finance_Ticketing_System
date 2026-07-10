@@ -1,4 +1,5 @@
 import { getConfig } from '@/config'
+import { notifyToast } from '@/components/ui/toast'
 
 const getApiBase = () => getConfig().apiBaseUrl
 
@@ -76,18 +77,43 @@ export function apiUrl(path: string): string {
 // body as a blob, and trigger a download programmatically.
 export async function downloadAuthenticated(path: string, filename: string): Promise<void> {
   const token = localStorage.getItem('token')
-  const res = await fetch(`${getApiBase()}${path}`, {
-    headers: token ? { Authorization: `Bearer ${token}` } : {},
-  })
+
+  let res: Response
+  try {
+    res = await fetch(`${getApiBase()}${path}`, {
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    })
+  } catch {
+    notifyToast(`Couldn't reach the server to download "${filename}". Check your connection and try again.`, 'error')
+    return
+  }
+
   if (res.status === 401) {
     localStorage.removeItem('token'); localStorage.removeItem('user')
     window.location.href = '/login'
-    throw new Error('Session expired. Please sign in again.')
+    return
   }
+
+  // Surface a standard, debuggable message rather than silently doing nothing.
+  // 404 here almost always means the file isn't in any configured attachment
+  // root yet — fixable by pointing a root at it via usp_FinanceAttachment_SetRoot
+  // (no redeploy), not a code change.
   if (!res.ok) {
-    throw new Error(`Download failed (${res.status})`)
+    notifyToast(
+      res.status === 404
+        ? `"${filename}" was not found on the server (404). The file may not be in the attachments folder yet.`
+        : `Download failed for "${filename}" (HTTP ${res.status}). Please try again or contact support.`,
+      'error',
+    )
+    return
   }
+
   const blob = await res.blob()
+  if (blob.size === 0) {
+    notifyToast(`"${filename}" came back empty (0 bytes). The file may be missing on the server.`, 'error')
+    return
+  }
+
   const url = URL.createObjectURL(blob)
   const a = document.createElement('a')
   a.href = url; a.download = filename

@@ -1,0 +1,23 @@
+-- =============================================================================
+-- 2026-07-10 | Foreign Suppliers items extended to IEMM + GSMD (data-only, APPLIED LIVE)
+--
+-- ASMD already had AP items "Foreign Suppliers Invoice Booking" (node 901) and
+-- "Foreign Suppliers Payments" (node 902), both owned by Mohamed Inshaf (user 1053)
+-- via Finance_TaxonomyOverrideAssignee. IEMM and GSMD lacked the items entirely, and
+-- the "Vendor Reconciliation" predefined task on Payments had an EMPTY assignee pool
+-- even for ASMD (the "No staff assigned" row in Settings > Assignment > Task).
+--
+-- Applied (idempotent, verified 12/12 e2e across ASMD/IEMM/GSMD):
+--   1. Cloned nodes 901/902 to IEMM (1012) + GSMD (1013): new TaxonomyIds 904-907
+--      (Finance_Taxonomy has NO identity; ids assigned as MAX+n). Same SLA/flags.
+--   2. Finance_TaxonomyOverrideAssignee -> user 1053 for the 4 new nodes (6/6 total).
+--   3. Cloned predefined task 794 "Vendor Reconciliation" (Mandatory, AutoCreate,
+--      RequiresApproval, 3 Days, Normal, AttachmentsRequired) to the 2 new Payments nodes.
+--   4. Finance_PredefinedTaskAssignee -> user 1053 on ALL THREE Vendor Reconciliation
+--      tasks (fixes ASMD's empty pool as well).
+--
+-- E2E verified via usp_Finance_Taxonomy_Items (create cascade, per BU),
+-- usp_Finance_ResolveAssignee (all 6 nodes -> Inshaf), and the task pool counts.
+-- Statements not repeated here to avoid accidental re-run with different MAX ids;
+-- the operations above are the authoritative record.
+-- =============================================================================

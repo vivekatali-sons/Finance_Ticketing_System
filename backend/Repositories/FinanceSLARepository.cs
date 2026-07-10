@@ -1,3 +1,5 @@
+using System.Data;
+using Dapper;
 using TicketingSystem.API.Configuration;
 using TicketingSystem.API.Models.Entities;
 using TicketingSystem.API.Repositories.Interfaces;
@@ -12,8 +14,24 @@ public class FinanceSLARepository : BaseRepository, IFinanceSLARepository
 {
     public FinanceSLARepository(DatabaseSettings dbSettings) : base(dbSettings) { }
 
-    public async Task<IEnumerable<FinanceSLA>> ListAsync()
-        => await QueryAsync<FinanceSLA>("usp_FinanceSLA_List");
+    public async Task<(IEnumerable<FinanceSLA> Items, int TotalCount, int BlankCount)> ListAsync(
+        string? section, string? search, bool onlyBlank, int page, int pageSize)
+    {
+        using var connection = CreateConnection();
+        var p = new DynamicParameters();
+        p.Add("@Section", string.IsNullOrWhiteSpace(section) ? null : section);
+        p.Add("@Search", string.IsNullOrWhiteSpace(search) ? null : search);
+        p.Add("@OnlyBlank", onlyBlank);
+        p.Add("@Page", page < 1 ? 1 : page);
+        p.Add("@PageSize", pageSize < 1 ? 25 : pageSize);
+        p.Add("@TotalCount", dbType: DbType.Int32, direction: ParameterDirection.Output);
+        p.Add("@BlankCount", dbType: DbType.Int32, direction: ParameterDirection.Output);
+
+        var items = await connection.QueryAsync<FinanceSLA>(
+            "usp_FinanceSLA_List", p, commandType: CommandType.StoredProcedure);
+
+        return (items, p.Get<int>("@TotalCount"), p.Get<int>("@BlankCount"));
+    }
 
     public async Task<FinanceSLA?> GetByIdAsync(long slaId)
         => await QueryFirstOrDefaultAsync<FinanceSLA>(
@@ -43,4 +61,9 @@ public class FinanceSLARepository : BaseRepository, IFinanceSLARepository
         => await ExecuteAsync(
             "usp_FinanceCategoryConfig_SetAttachmentsRequired",
             new { CategoryId = categoryId, AttachmentsRequired = attachmentsRequired });
+
+    public async Task LogConfigAuditAsync(string entityType, long? entityId, string action, string? detail, int? changedByUserId)
+        => await ExecuteAsync(
+            "usp_Finance_ConfigAudit_Log",
+            new { EntityType = entityType, EntityId = entityId, Action = action, Detail = detail, ChangedByUserId = changedByUserId });
 }

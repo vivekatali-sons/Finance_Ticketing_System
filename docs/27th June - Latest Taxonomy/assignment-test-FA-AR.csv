@@ -1,0 +1,229 @@
+Section;BU;MainCategory;SubCategory;Item;Expected(file);Resolved(system);Mechanism;Result
+FA;;Asset Capitalisation;Asset Capitalisation;Asset Capitalisation;;Ahmad Basil Salah Babaa;round-robin pool;NO-FILE-ROW
+FA;;Asset Creation;Asset Creation;Asset Creation;;Jeanar Malabanan Galicia;round-robin pool;NO-FILE-ROW
+FA;;Asset Disposal;Disposal / Retirement;Disposal / Retirement;;Ahmad Basil Salah Babaa;round-robin pool;NO-FILE-ROW
+FA;;Asset Disposal;Scrap / Customer Sale;Scrap / Customer Sale;;Jeanar Malabanan Galicia;round-robin pool;NO-FILE-ROW
+FA;;Asset Disposal;Disposal towards to Inventory;Disposal towards to Inventory;;Ahmad Basil Salah Babaa;round-robin pool;NO-FILE-ROW
+FA;;Asset Disposal;Write off Asset;Write off Asset;;Jeanar Malabanan Galicia;round-robin pool;NO-FILE-ROW
+FA;;Budget Confirmation;Budget Confirmation;Budget Confirmation;;Ahmad Basil Salah Babaa;round-robin pool;NO-FILE-ROW
+FA;;FA GL postings;FA GL postings;FA GL postings;;Jeanar Malabanan Galicia;round-robin pool;NO-FILE-ROW
+FA;;NBV - Book Value of Asset;NBV for few Vehicle;NBV for few Vehicle;;Ameer Ahamed;override;NO-FILE-ROW
+FA;;NBV - Book Value of Asset;NBV for Bulk Vehicle;NBV for Bulk Vehicle;;Ameer Ahamed;override;NO-FILE-ROW
+FA;;Reports;FAR / Fixed Asset Register;FAR / Fixed Asset Register;;Ameer Ahamed;override;NO-FILE-ROW
+FA;;Reports;TB Vs FAR Recon;TB Vs FAR Recon;;Ameer Ahamed;override;NO-FILE-ROW
+FA;;Reports;Fixed Asset Schedule;Fixed Asset Schedule;;Ahmad Basil Salah Babaa;round-robin pool;NO-FILE-ROW
+FA;;Reports;BDP Report;BDP Report;;Ameer Ahamed;override;NO-FILE-ROW
+FA;;Reports;FA Insurance Data Report;FA Insurance Data Report;;Ahmad Basil Salah Babaa;round-robin pool;NO-FILE-ROW
+FA;;Reports;Rectification / Correction;Rectification / Correction;;Ameer Ahamed;override;NO-FILE-ROW
+FA;;Reports;Internal / External / QHSE Audit Requirement;Internal / External / QHSE Audit Requirement;;Ameer Ahamed;override;NO-FILE-ROW
+FA;;Reports;Asset Tagging / Counting;Asset Tagging / Counting;;Jeanar Malabanan Galicia;round-robin pool;NO-FILE-ROW
+FA;;Reports;Others;Others;;Ameer Ahamed;override;NO-FILE-ROW
+AR;ASH;Issuing Credit Notes;Back-Charge;Back-Charge;Muhammed Musamil;Muhammed Musamil Vadakkepurath;override;PASS
+AR;ASH;Invoicing;Back-Charge;Back-Charge;Muhammed Musamil;Muhammed Musamil Vadakkepurath;override;PASS
+AR;ERAC;Customer Refunds;Customer Refunds;Customer Refunds;Omar Al saoudi;Omar Al Saoudi;override;PASS
+AR;ASOEM;Reporting;Invoice Summary Report;Invoice Summary Report;Muhammed Safwan;Muhammed Safwan;override;PASS
+AR;Al Maha;Allocating and Clearing;Allocating and Clearing;Allocating and Clearing;Muhammad Farhan;Muhammad Farhan Shah;override;PASS
+AR;Al Maha;Collection;Collection;Collection;Muhammad Farhan;Muhammad Farhan Shah;override;PASS
+AR;Al Maha;Invoicing;Invoicing;Invoicing;Muhammad Farhan;Muhammad Farhan Shah;override;PASS
+AR;Al Maha;Issuing Credit Notes;Issuing Credit Notes;Issuing Credit Notes;Muhammad Farhan;Muhammad Farhan Shah;override;PASS
+AR;Al Maha;Reporting;Receivable Aging;Receivable Aging;;Muhammad Farhan Shah;override;NO-FILE-ROW
+AR;Al Maha;Statement of Account (SOA);Statement of Account (SOA);Statement of Account (SOA);Muhammad Farhan;Muhammad Farhan Shah;override;PASS
+AR;Al Maha;Closing AR Period;Closing AR Period;Closing AR Period;Abdelrahman Deyab;Abdelrahman Deyab;override;PASS
+AR;Al Maha;Reconciling;Recon. Gl Vs Aging;Recon. Gl Vs Aging;Abdelrahman Deyab;Abdelrahman Deyab;override;PASS
+AR;Al Maha;Reconciling;Recon. Clearing A/C;Recon. Clearing A/C;Muhammad Farhan;Muhammad Farhan Shah;override;PASS
+AR;Al Maha;Customer Creation;Customer Creation;Customer Creation;Muhammad Farhan;Muhammad Farhan Shah;override;PASS
+AR;Al Maha;Queries and Clarifications;Queries and Clarifications;Queries and Clarifications;Muhammad Farhan;Muhammad Farhan Shah;override;PASS
+AR;EAC DXB;Allocating and Clearing;Allocating and Clearing;Allocating and Clearing;Muhammad Farhan;Muhammad Farhan Shah;override;PASS
+AR;EAC DXB;Collection;Collection;Collection;Muhammad Farhan;Muhammad Farhan Shah;override;PASS
+AR;EAC DXB;Invoicing;Invoicing;Invoicing;Muhammad Farhan;Muhammad Farhan Shah;override;PASS
+AR;EAC DXB;Issuing Credit Notes;Issuing Credit Notes;Issuing Credit Notes;Muhammad Farhan;Muhammad Farhan Shah;override;PASS
+AR;EAC DXB;Reporting;Receivable Aging;Receivable Aging;;Muhammad Farhan Shah;override;NO-FILE-ROW
+AR;EAC DXB;Statement of Account (SOA);Statement of Account (SOA);Statement of Account (SOA);Muhammad Farhan;Muhammad Farhan Shah;override;PASS
+AR;EAC DXB;Closing AR Period;Closing AR Period;Closing AR Period;Abdelrahman Deyab;Abdelrahman Deyab;override;PASS
+AR;EAC DXB;Reconciling;Recon. Gl Vs Aging;Recon. Gl Vs Aging;Abdelrahman Deyab;Abdelrahman Deyab;override;PASS
+AR;EAC DXB;Reconciling;Recon. Clearing A/C;Recon. Clearing A/C;Muhammad Farhan;Muhammad Farhan Shah;override;PASS
+AR;EAC DXB;Customer Creation;Customer Creation;Customer Creation;Muhammad Farhan;Muhammad Farhan Shah;override;PASS
+AR;EAC DXB;Queries and Clarifications;Queries and Clarifications;Queries and Clarifications;Muhammad Farhan;Muhammad Farhan Shah;override;PASS
+AR;EAC AUH;Allocating and Clearing;Allocating and Clearing;Allocating and Clearing;Muhammad Farhan;Muhammad Farhan Shah;override;PASS
+AR;EAC AUH;Collection;Collection;Collection;Muhammad Farhan;Muhammad Farhan Shah;override;PASS
+AR;EAC AUH;Invoicing;Invoicing;Invoicing;Muhammad Farhan;Muhammad Farhan Shah;override;PASS
+AR;EAC AUH;Issuing Credit Notes;Issuing Credit Notes;Issuing Credit Notes;Muhammad Farhan;Muhammad Farhan Shah;override;PASS
+AR;EAC AUH;Reporting;Receivable Aging;Receivable Aging;;Muhammad Farhan Shah;override;NO-FILE-ROW
+AR;EAC AUH;Statement of Account (SOA);Statement of Account (SOA);Statement of Account (SOA);Muhammad Farhan;Muhammad Farhan Shah;override;PASS
+AR;EAC AUH;Closing AR Period;Closing AR Period;Closing AR Period;Abdelrahman Deyab;Abdelrahman Deyab;override;PASS
+AR;EAC AUH;Reconciling;Recon. Gl Vs Aging;Recon. Gl Vs Aging;Abdelrahman Deyab;Abdelrahman Deyab;override;PASS
+AR;EAC AUH;Reconciling;Recon. Clearing A/C;Recon. Clearing A/C;Muhammad Farhan;Muhammad Farhan Shah;override;PASS
+AR;EAC AUH;Customer Creation;Customer Creation;Customer Creation;Muhammad Farhan;Muhammad Farhan Shah;override;PASS
+AR;EAC AUH;Queries and Clarifications;Queries and Clarifications;Queries and Clarifications;Muhammad Farhan;Muhammad Farhan Shah;override;PASS
+AR;EAI;Allocating and Clearing;Allocating and Clearing;Allocating and Clearing;Muhammed Safwan;Muhammed Safwan;override;PASS
+AR;EAI;Collection;Collection;Collection;Muhammed Safwan;Muhammed Safwan;override;PASS
+AR;EAI;Invoicing;Invoicing;Invoicing;Muhammed Safwan;Muhammed Safwan;override;PASS
+AR;EAI;Issuing Credit Notes;Issuing Credit Notes;Issuing Credit Notes;Muhammed Safwan;Muhammed Safwan;override;PASS
+AR;EAI;Reporting;Receivable Aging;Receivable Aging;Muhammed Safwan;Muhammed Safwan;override;PASS
+AR;EAI;Reporting;Customer Summary Report;Customer Summary Report;Muhammed Safwan;Muhammed Safwan;override;PASS
+AR;EAI;Reviewing / Approving / Confirming;Approving Invoice;Approving Invoice;Abdelrahman Deyab;Abdelrahman Deyab;override;PASS
+AR;EAI;Closing AR Period;Closing AR Period;Closing AR Period;Abdelrahman Deyab;Abdelrahman Deyab;override;PASS
+AR;EAI;Reconciling;Recon. Gl Vs Aging;Recon. Gl Vs Aging;Abdelrahman Deyab;Abdelrahman Deyab;override;PASS
+AR;ASOS;Issuing Credit Notes;Issuing Credit Notes;Issuing Credit Notes;Muhammed Safwan;Muhammed Safwan;override;PASS
+AR;ASOS;Reporting;Invoice Summary Report;Invoice Summary Report;Muhammed Safwan;Muhammed Safwan;override;PASS
+AR;ASOS;Invoicing;Invoicing;Invoicing;Muhammed Safwan;Muhammed Safwan;override;PASS
+AR;ASOS;Reviewing / Approving / Confirming;ICV Approving;ICV Approving;Abdelrahman Deyab;Abdelrahman Deyab;override;PASS
+AR;ASCI;Statement of Account (SOA);Statement of Account (SOA);Statement of Account (SOA);Muhammed Musamil;Muhammed Musamil Vadakkepurath;override;PASS
+AR;ASCI;Reporting;Receivable Aging;Receivable Aging;Muhammed Musamil;Muhammed Musamil Vadakkepurath;override;PASS
+AR;ASCI;Reviewing / Approving / Confirming;Approving Invoice;Approving Invoice;Abdelrahman Deyab;Abdelrahman Deyab;override;PASS
+AR;ASCI;Closing AR Period;Closing AR Period;Closing AR Period;Abdelrahman Deyab;Abdelrahman Deyab;override;PASS
+AR;ASCI;Reconciling;Reconciling;Reconciling;Abdelrahman Deyab;Abdelrahman Deyab;override;PASS
+AR;ASCI;Reconciling;Recon. Clearing A/C;Recon. Clearing A/C;Muhammed Musamil;Muhammed Musamil Vadakkepurath;override;PASS
+AR;ASCI;Customer Creation;Customer Creation;Customer Creation;Muhammed Musamil;Muhammed Musamil Vadakkepurath;override;PASS
+AR;ASCC;Collection;Collection;Collection;Muhammed Musamil;Muhammed Musamil Vadakkepurath;override;PASS
+AR;ASCC;Invoicing;Back-Charge;Back-Charge;Muhammed Musamil;Muhammed Musamil Vadakkepurath;override;PASS
+AR;ASCC;Issuing Credit Notes;Back-Charge;Back-Charge;Muhammed Musamil;Muhammed Musamil Vadakkepurath;override;PASS
+AR;ASCC;Reviewing / Approving / Confirming;Approving Invoice;Approving Invoice;Abdelrahman Deyab;Abdelrahman Deyab;override;PASS
+AR;ASCC;Closing AR Period;Closing AR Period;Closing AR Period;Abdelrahman Deyab;Abdelrahman Deyab;override;PASS
+AR;ASCC;Reconciling;Reconciling;Reconciling;Abdelrahman Deyab;Abdelrahman Deyab;override;PASS
+AR;ASCC;Reconciling;Recon. Clearing A/C;Recon. Clearing A/C;Muhammed Musamil;Muhammed Musamil Vadakkepurath;override;PASS
+AR;ASCC;Customer Creation;Customer Creation;Customer Creation;Muhammed Musamil;Muhammed Musamil Vadakkepurath;override;PASS
+AR;ASMEF;Allocating and Clearing;Allocating and Clearing;Allocating and Clearing;Muhammed Safwan;Muhammed Safwan;override;PASS
+AR;ASMEF;Collection;Collection;Collection;Muhammed Safwan;Muhammed Safwan;override;PASS
+AR;ASMEF;Invoicing;Back-Charge;Back-Charge;Muhammed Musamil;Muhammed Musamil Vadakkepurath;override;PASS
+AR;ASMEF;Invoicing;Invoicing;Invoicing;Muhammed Safwan;Muhammed Safwan;override;PASS
+AR;ASMEF;Issuing Credit Notes;Back-Charge;Back-Charge;Muhammed Musamil;Muhammed Musamil Vadakkepurath;override;PASS
+AR;ASMEF;Issuing Credit Notes;Issuing Credit Notes;Issuing Credit Notes;Muhammed Safwan;Muhammed Safwan;override;PASS
+AR;ASMEF;Reporting;Receivable Aging;Receivable Aging;Muhammed Safwan;Muhammed Safwan;override;PASS
+AR;ASMEF;Reporting;Customer Summary Report;Customer Summary Report;Muhammed Safwan;Muhammed Safwan;override;PASS
+AR;ASMEF;Statement of Account (SOA);Statement of Account (SOA);Statement of Account (SOA);Muhammed Safwan;Muhammed Safwan;override;PASS
+AR;ASMEF;Reviewing / Approving / Confirming;Approving Invoice;Approving Invoice;Abdelrahman Deyab;Abdelrahman Deyab;override;PASS
+AR;ASMEF;Closing AR Period;Closing AR Period;Closing AR Period;Abdelrahman Deyab;Abdelrahman Deyab;override;PASS
+AR;ASMEF;Reconciling;Recon. Gl Vs Aging;Recon. Gl Vs Aging;Abdelrahman Deyab;Abdelrahman Deyab;override;PASS
+AR;ASRE;Allocating and Clearing;Allocating and Clearing;Allocating and Clearing;Najibudheen Tharakath;Najibudheen Tharakath;override;PASS
+AR;ASRE;Collection;Collection;Collection;Najibudheen Tharakath;Najibudheen Tharakath;override;PASS
+AR;ASRE;Customer Refunds;Customer Refunds;Customer Refunds;Najibudheen Tharakath;Najibudheen Tharakath;override;PASS
+AR;ASRE;NOQODI Top Up;NOQODI Top Up;NOQODI Top Up;Najibudheen Tharakath;Najibudheen Tharakath;override;PASS
+AR;ASRE;Invoicing;Back-Charge;Back-Charge;Muhammed Musamil;Muhammed Musamil Vadakkepurath;override;PASS
+AR;ASRE;Invoicing;Invoicing;Invoicing;Najibudheen Tharakath;Najibudheen Tharakath;override;PASS
+AR;ASRE;Issuing Credit Notes;Issuing Credit Notes;Issuing Credit Notes;Najibudheen Tharakath;Najibudheen Tharakath;override;PASS
+AR;ASRE;Customer Creation;Customer Creation;Customer Creation;Najibudheen Tharakath;Najibudheen Tharakath;override;PASS
+AR;ASRE;Payment Calculation;Payment Calculation;Payment Calculation;Najibudheen Tharakath;Najibudheen Tharakath;override;PASS
+AR;ASRE;Staff Recovery;Staff Recovery;Staff Recovery;Najibudheen Tharakath;Najibudheen Tharakath;override;PASS
+AR;ASRE;Reporting;Receivable Aging;Receivable Aging;Najibudheen Tharakath;Najibudheen Tharakath;override;PASS
+AR;ASRE;Statement of Account (SOA);Statement of Account (SOA);Statement of Account (SOA);Najibudheen Tharakath;Najibudheen Tharakath;override;PASS
+AR;ASRE;Tenancy Termination;Tenancy Termination;Tenancy Termination;Najibudheen Tharakath;Najibudheen Tharakath;override;PASS
+AR;GSMD;Allocating and Clearing;Allocating and Clearing;Allocating and Clearing;Omar Al saoudi;Omar Al Saoudi;override;PASS
+AR;GSMD;Collection;Collection;Collection;Omar Al saoudi;Omar Al Saoudi;override;PASS
+AR;GSMD;Customer Refunds;Customer Refunds;Customer Refunds;Assla Almansoori;Assla Almansoori;override;PASS
+AR;GSMD;Finance Confirmation;Finance Confirmation;Finance Confirmation;Omar Al saoudi;Omar Al Saoudi;override;PASS
+AR;GSMD;Invoicing;Back-Charge;Back-Charge;Muhammed Musamil;Muhammed Musamil Vadakkepurath;override;PASS
+AR;GSMD;Issuing Credit Notes;Issuing Credit Notes;Issuing Credit Notes;Omar Al saoudi;Omar Al Saoudi;override;PASS
+AR;GSMD;Issuing Credit Notes;Back-Charge;Back-Charge;Muhammed Musamil;Muhammed Musamil Vadakkepurath;override;PASS
+AR;GSMD;Jornal Voucher;Customer's Balance Trans.;Customer's Balance Trans.;Omar Al saoudi;Omar Al Saoudi;override;PASS
+AR;GSMD;Mortgage Upload / Release;Mortgage Upload / Release;Mortgage Upload / Release;Omar Al saoudi;Omar Al Saoudi;override;PASS
+AR;GSMD;Payment Calculation;Collection Incentives Cal.;Collection Incentives Cal.;Abdelrahman Deyab;Abdelrahman Deyab;override;PASS
+AR;GSMD;Payment Calculation;PDC Calculation;PDC Calculation;Omar Al saoudi;Omar Al Saoudi;override;PASS
+AR;GSMD;Payment Calculation;Early Settlement Cal.;Early Settlement Cal.;Omar Al saoudi;Omar Al Saoudi;override;PASS
+AR;GSMD;Reconciling;Recon. Gl Vs Aging;Recon. Gl Vs Aging;Abdelrahman Deyab;Abdelrahman Deyab;override;PASS
+AR;GSMD;Reporting;Receivable Aging;Receivable Aging;Abdelrahman Deyab;Abdelrahman Deyab;override;PASS
+AR;GSMD;Reporting;Credit Bal. Analysis;Credit Bal. Analysis;Abdelrahman Deyab;Abdelrahman Deyab;override;PASS
+AR;GSMD;Reporting;Expected PDC Collection;Expected PDC Collection;Abdelrahman Deyab;Abdelrahman Deyab;override;PASS
+AR;GSMD;Reviewing / Approving / Confirming;Approving Customer's Refund;Approving Customer's Refund;Abdelrahman Deyab;Abdelrahman Deyab;override;PASS
+AR;GSMD;Reviewing / Approving / Confirming;Approving Early Settlement;Approving Early Settlement;Abdelrahman Deyab;Abdelrahman Deyab;override;PASS
+AR;GSMD;Reviewing / Approving / Confirming;Approving Invoice;Approving Invoice;Abdelrahman Deyab;Abdelrahman Deyab;override;PASS
+AR;GSMD;Statement of Account (SOA);Statement of Account (SOA);Statement of Account (SOA);Omar Al saoudi;Omar Al Saoudi;override;PASS
+AR;IEMM;Allocating and Clearing;Allocating and Clearing;Allocating and Clearing;Omar Al saoudi;Omar Al Saoudi;override;PASS
+AR;IEMM;Collection;Collection;Collection;Omar Al saoudi;Omar Al Saoudi;override;PASS
+AR;IEMM;Customer Refunds;Customer Refunds;Customer Refunds;Assla Almansoori;Assla Almansoori;override;PASS
+AR;IEMM;Finance Confirmation;Finance Confirmation;Finance Confirmation;Omar Al saoudi;Omar Al Saoudi;override;PASS
+AR;IEMM;Invoicing;Back-Charge;Back-Charge;Muhammed Musamil;Muhammed Musamil Vadakkepurath;override;PASS
+AR;IEMM;Issuing Credit Notes;Issuing Credit Notes;Issuing Credit Notes;Omar Al saoudi;Omar Al Saoudi;override;PASS
+AR;IEMM;Issuing Credit Notes;Back-Charge;Back-Charge;Muhammed Musamil;Muhammed Musamil Vadakkepurath;override;PASS
+AR;IEMM;Jornal Voucher;Customer's Balance Trans.;Customer's Balance Trans.;Omar Al saoudi;Omar Al Saoudi;override;PASS
+AR;IEMM;Mortgage Upload / Release;Mortgage Upload / Release;Mortgage Upload / Release;Omar Al saoudi;Omar Al Saoudi;override;PASS
+AR;IEMM;Payment Calculation;Collection Incentives Cal.;Collection Incentives Cal.;Abdelrahman Deyab;Abdelrahman Deyab;override;PASS
+AR;IEMM;Payment Calculation;PDC Calculation;PDC Calculation;Omar Al saoudi;Omar Al Saoudi;override;PASS
+AR;IEMM;Payment Calculation;Early Settlement Cal.;Early Settlement Cal.;Omar Al saoudi;Omar Al Saoudi;override;PASS
+AR;IEMM;Reconciling;Recon. Gl Vs Aging;Recon. Gl Vs Aging;Abdelrahman Deyab;Abdelrahman Deyab;override;PASS
+AR;IEMM;Reporting;Receivable Aging;Receivable Aging;Abdelrahman Deyab;Abdelrahman Deyab;override;PASS
+AR;IEMM;Reporting;Credit Bal. Analysis;Credit Bal. Analysis;Abdelrahman Deyab;Abdelrahman Deyab;override;PASS
+AR;IEMM;Reporting;Expected PDC Collection;Expected PDC Collection;Abdelrahman Deyab;Abdelrahman Deyab;override;PASS
+AR;IEMM;Reviewing / Approving / Confirming;Approving Customer's Refund;Approving Customer's Refund;Abdelrahman Deyab;Abdelrahman Deyab;override;PASS
+AR;IEMM;Reviewing / Approving / Confirming;Approving Early Settlement;Approving Early Settlement;Abdelrahman Deyab;Abdelrahman Deyab;override;PASS
+AR;IEMM;Reviewing / Approving / Confirming;Approving Invoice;Approving Invoice;Abdelrahman Deyab;Abdelrahman Deyab;override;PASS
+AR;IEMM;Statement of Account (SOA);Statement of Account (SOA);Statement of Account (SOA);Omar Al saoudi;Omar Al Saoudi;override;PASS
+AR;ASMD;Allocating and Clearing;Allocating and Clearing;Allocating and Clearing;Omar Al saoudi;Omar Al Saoudi;override;PASS
+AR;ASMD;Collection;Collection;Collection;Omar Al saoudi;Omar Al Saoudi;override;PASS
+AR;ASMD;Customer Refunds;Customer Refunds;Customer Refunds;Assla Almansoori;Assla Almansoori;override;PASS
+AR;ASMD;Finance Confirmation;Finance Confirmation;Finance Confirmation;Omar Al saoudi;Omar Al Saoudi;override;PASS
+AR;ASMD;Invoicing;Back-Charge;Back-Charge;Muhammed Musamil;Muhammed Musamil Vadakkepurath;override;PASS
+AR;ASMD;Issuing Credit Notes;Issuing Credit Notes;Issuing Credit Notes;Omar Al saoudi;Omar Al Saoudi;override;PASS
+AR;ASMD;Issuing Credit Notes;Back-Charge;Back-Charge;Muhammed Musamil;Muhammed Musamil Vadakkepurath;override;PASS
+AR;ASMD;Jornal Voucher;Customer's Balance Trans.;Customer's Balance Trans.;Omar Al saoudi;Omar Al Saoudi;override;PASS
+AR;ASMD;Mortgage Upload / Release;Mortgage Upload / Release;Mortgage Upload / Release;Omar Al saoudi;Omar Al Saoudi;override;PASS
+AR;ASMD;Payment Calculation;Collection Incentives Cal.;Collection Incentives Cal.;Abdelrahman Deyab;Abdelrahman Deyab;override;PASS
+AR;ASMD;Payment Calculation;PDC Calculation;PDC Calculation;Omar Al saoudi;Omar Al Saoudi;override;PASS
+AR;ASMD;Payment Calculation;Early Settlement Cal.;Early Settlement Cal.;Omar Al saoudi;Omar Al Saoudi;override;PASS
+AR;ASMD;Reconciling;Recon. Gl Vs Aging;Recon. Gl Vs Aging;Abdelrahman Deyab;Abdelrahman Deyab;override;PASS
+AR;ASMD;Reporting;Receivable Aging;Receivable Aging;Abdelrahman Deyab;Abdelrahman Deyab;override;PASS
+AR;ASMD;Reporting;Quarterly AVME Report;Quarterly AVME Report;Abdelrahman Deyab;Abdelrahman Deyab;override;PASS
+AR;ASMD;Reporting;Credit Bal. Analysis;Credit Bal. Analysis;Abdelrahman Deyab;Abdelrahman Deyab;override;PASS
+AR;ASMD;Reporting;Expected PDC Collection;Expected PDC Collection;Abdelrahman Deyab;Abdelrahman Deyab;override;PASS
+AR;ASMD;Reviewing / Approving / Confirming;Approving Customer's Refund;Approving Customer's Refund;Abdelrahman Deyab;Abdelrahman Deyab;override;PASS
+AR;ASMD;Reviewing / Approving / Confirming;Approving Early Settlement;Approving Early Settlement;Abdelrahman Deyab;Abdelrahman Deyab;override;PASS
+AR;ASMD;Reviewing / Approving / Confirming;Approving Invoice;Approving Invoice;Abdelrahman Deyab;Abdelrahman Deyab;override;PASS
+AR;ASMD;Statement of Account (SOA);Statement of Account (SOA);Statement of Account (SOA);Omar Al saoudi;Omar Al Saoudi;override;PASS
+FA;ASCC;Asset Capitalisation;Asset code for GRN;Asset code for GRN;Prathap Puvananathan;Prathap Puvananathan;section-BU;PASS
+FA;ASCI;Asset Capitalisation;Asset code for GRN;Asset code for GRN;Prathap Puvananathan;Prathap Puvananathan;section-BU;PASS
+FA;EAI;Asset Capitalisation;Asset code for GRN;Asset code for GRN;Prathap Puvananathan;Prathap Puvananathan;section-BU;PASS
+FA;AMWAJ;Asset Capitalisation;Asset code for GRN;Asset code for GRN;Prathap Puvananathan;Prathap Puvananathan;section-BU;PASS
+FA;ASH;Asset Capitalisation;Asset code for GRN;Asset code for GRN;Prathap Puvananathan;Prathap Puvananathan;section-BU;PASS
+FA;ASRE;Asset Capitalisation;Asset code for GRN;Asset code for GRN;Yashora Gamarallage;Yashora Gamarallage;section-BU;PASS
+FA;EAC AUH;Asset Capitalisation;Asset code for GRN;Asset code for GRN;Prathap Puvananathan;Prathap Puvananathan;section-BU;PASS
+FA;ASOS;Asset Capitalisation;Asset code for GRN;Asset code for GRN;Prathap Puvananathan;Prathap Puvananathan;section-BU;PASS
+FA;ASOEM;Asset Capitalisation;Asset code for GRN;Asset code for GRN;Prathap Puvananathan;Prathap Puvananathan;section-BU;PASS
+FA;GSMD;Asset Capitalisation;Asset code for GRN;Asset code for GRN;Yashora Gamarallage;Yashora Gamarallage;section-BU;PASS
+FA;ASMD;Asset Capitalisation;Asset code for GRN;Asset code for GRN;Yashora Gamarallage;Yashora Gamarallage;section-BU;PASS
+FA;IEMM;Asset Capitalisation;Asset code for GRN;Asset code for GRN;Yashora Gamarallage;Yashora Gamarallage;section-BU;PASS
+FA;ASMEF;Asset Capitalisation;Asset code for GRN;Asset code for GRN;Prathap Puvananathan;Prathap Puvananathan;section-BU;PASS
+FA;ASCC;Asset Capitalisation;Project Capitalisation;Project Capitalisation;Prathap Puvananathan;Prathap Puvananathan;section-BU;PASS
+FA;ASCI;Asset Capitalisation;Project Capitalisation;Project Capitalisation;Prathap Puvananathan;Prathap Puvananathan;section-BU;PASS
+FA;EAI;Asset Capitalisation;Project Capitalisation;Project Capitalisation;Prathap Puvananathan;Prathap Puvananathan;section-BU;PASS
+FA;AMWAJ;Asset Capitalisation;Project Capitalisation;Project Capitalisation;Prathap Puvananathan;Prathap Puvananathan;section-BU;PASS
+FA;ASH;Asset Capitalisation;Project Capitalisation;Project Capitalisation;Prathap Puvananathan;Prathap Puvananathan;section-BU;PASS
+FA;ASRE;Asset Capitalisation;Project Capitalisation;Project Capitalisation;Yashora Gamarallage;Yashora Gamarallage;section-BU;PASS
+FA;EAC AUH;Asset Capitalisation;Project Capitalisation;Project Capitalisation;Prathap Puvananathan;Prathap Puvananathan;section-BU;PASS
+FA;ASOS;Asset Capitalisation;Project Capitalisation;Project Capitalisation;Prathap Puvananathan;Prathap Puvananathan;section-BU;PASS
+FA;ASOEM;Asset Capitalisation;Project Capitalisation;Project Capitalisation;Prathap Puvananathan;Prathap Puvananathan;section-BU;PASS
+FA;GSMD;Asset Capitalisation;Project Capitalisation;Project Capitalisation;Yashora Gamarallage;Yashora Gamarallage;section-BU;PASS
+FA;ASMD;Asset Capitalisation;Project Capitalisation;Project Capitalisation;Yashora Gamarallage;Yashora Gamarallage;section-BU;PASS
+FA;IEMM;Asset Capitalisation;Project Capitalisation;Project Capitalisation;Yashora Gamarallage;Yashora Gamarallage;section-BU;PASS
+FA;ASMEF;Asset Capitalisation;Project Capitalisation;Project Capitalisation;Prathap Puvananathan;Prathap Puvananathan;section-BU;PASS
+FA;ASCC;Reports;Variance Analysis;Variance Analysis;Ameer Ahamed;Ameer Ahamed;override;PASS
+FA;ASCI;Reports;Variance Analysis;Variance Analysis;Ameer Ahamed;Ameer Ahamed;override;PASS
+FA;EAI;Reports;Variance Analysis;Variance Analysis;Ameer Ahamed;Ameer Ahamed;override;PASS
+FA;AMWAJ;Reports;Variance Analysis;Variance Analysis;Ameer Ahamed;Ameer Ahamed;override;PASS
+FA;ASH;Reports;Variance Analysis;Variance Analysis;Ameer Ahamed;Ameer Ahamed;override;PASS
+FA;ASRE;Reports;Variance Analysis;Variance Analysis;Ameer Ahamed;Ameer Ahamed;override;PASS
+FA;EAC AUH;Reports;Variance Analysis;Variance Analysis;Ameer Ahamed;Ameer Ahamed;override;PASS
+FA;ASOS;Reports;Variance Analysis;Variance Analysis;Ameer Ahamed;Ameer Ahamed;override;PASS
+FA;ASOEM;Reports;Variance Analysis;Variance Analysis;Ameer Ahamed;Ameer Ahamed;override;PASS
+FA;GSMD;Reports;Variance Analysis;Variance Analysis;Ameer Ahamed;Ameer Ahamed;override;PASS
+FA;ASMD;Reports;Variance Analysis;Variance Analysis;Ameer Ahamed;Ameer Ahamed;override;PASS
+FA;IEMM;Reports;Variance Analysis;Variance Analysis;Ameer Ahamed;Ameer Ahamed;override;PASS
+FA;ASMEF;Reports;Variance Analysis;Variance Analysis;Ameer Ahamed;Ameer Ahamed;override;PASS
+FA;MHTD;Reports;Variance Analysis;Variance Analysis;Ameer Ahamed;Ameer Ahamed;override;PASS
+FA;ASCM;Reports;Variance Analysis;Variance Analysis;Ameer Ahamed;Ameer Ahamed;override;PASS
+FA;ASCC;Reports;Depreciation Forecast Report;Depreciation Forecast Report;Prathap Puvananathan;Prathap Puvananathan;section-BU;PASS
+FA;ASCI;Reports;Depreciation Forecast Report;Depreciation Forecast Report;Prathap Puvananathan;Prathap Puvananathan;section-BU;PASS
+FA;EAI;Reports;Depreciation Forecast Report;Depreciation Forecast Report;Prathap Puvananathan;Prathap Puvananathan;section-BU;PASS
+FA;AMWAJ;Reports;Depreciation Forecast Report;Depreciation Forecast Report;Prathap Puvananathan;Prathap Puvananathan;section-BU;PASS
+FA;ASH;Reports;Depreciation Forecast Report;Depreciation Forecast Report;Prathap Puvananathan;Prathap Puvananathan;section-BU;PASS
+FA;ASRE;Reports;Depreciation Forecast Report;Depreciation Forecast Report;Yashora Gamarallage;Yashora Gamarallage;section-BU;PASS
+FA;EAC AUH;Reports;Depreciation Forecast Report;Depreciation Forecast Report;Prathap Puvananathan;Prathap Puvananathan;section-BU;PASS
+FA;ASOS;Reports;Depreciation Forecast Report;Depreciation Forecast Report;Prathap Puvananathan;Prathap Puvananathan;section-BU;PASS
+FA;ASOEM;Reports;Depreciation Forecast Report;Depreciation Forecast Report;Prathap Puvananathan;Prathap Puvananathan;section-BU;PASS
+FA;GSMD;Reports;Depreciation Forecast Report;Depreciation Forecast Report;Yashora Gamarallage;Yashora Gamarallage;section-BU;PASS
+FA;ASMD;Reports;Depreciation Forecast Report;Depreciation Forecast Report;Yashora Gamarallage;Yashora Gamarallage;section-BU;PASS
+FA;IEMM;Reports;Depreciation Forecast Report;Depreciation Forecast Report;Yashora Gamarallage;Yashora Gamarallage;section-BU;PASS
+FA;ASMEF;Reports;Depreciation Forecast Report;Depreciation Forecast Report;Prathap Puvananathan;Prathap Puvananathan;section-BU;PASS
+FA;ASRE;Asset Capitalisation;Dummy Asset code for PR;Dummy Asset code for PR;Yashora Gamarallage;Yashora Gamarallage;section-BU;PASS
+FA;GSMD;Asset Capitalisation;Dummy Asset code for PR;Dummy Asset code for PR;Yashora Gamarallage;Yashora Gamarallage;section-BU;PASS
+FA;ASMD;Asset Capitalisation;Dummy Asset code for PR;Dummy Asset code for PR;Yashora Gamarallage;Yashora Gamarallage;section-BU;PASS
+FA;IEMM;Asset Capitalisation;Dummy Asset code for PR;Dummy Asset code for PR;Yashora Gamarallage;Yashora Gamarallage;section-BU;PASS

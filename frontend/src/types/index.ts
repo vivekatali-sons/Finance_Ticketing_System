@@ -4,9 +4,22 @@ export interface WorkOrderListRequest {
   statusId?: number
   statusIds?: number[]
   priorityId?: number
+  priorityIds?: number[]
   categoryId?: number
+  categoryIds?: number[]
   subCategoryId?: number
+  subCategoryIds?: (number | string)[]
+  // Name-based: ~70% of new tickets have no SUBCATEGORYID, only a taxonomy fallback name.
+  subCategoryNames?: string[]
   technicianId?: number
+  technicianIds?: number[]
+  createdById?: number
+  createdByIds?: (number | string)[]
+  requesterIds?: (number | string)[]
+  // Name-based: CREATEDBYID is a string ('System' for poller tickets); match the displayed name.
+  createdByNames?: string[]
+  businessUnitIds?: number[]
+  sectionIds?: number[]
   siteId?: number
   createdDateFrom?: string
   createdDateTo?: string
@@ -16,6 +29,7 @@ export interface WorkOrderListRequest {
   sortBy?: string
   sortDirection?: string
   unassignedOnly?: boolean
+  assignedToMe?: boolean
   pendingOnly?: boolean
   slaBreached?: boolean
   overdue?: boolean
@@ -32,8 +46,15 @@ export interface WorkOrderListItem {
   priorityId: number
   categoryName: string
   subCategoryName?: string
+  subCategoryId?: number
+  requesterId?: string
   technicianName?: string
   siteName?: string
+  businessUnitName?: string | null
+  buCode?: string | null
+  sectionName?: string | null
+  sectionCode?: string | null
+  createdByName?: string | null
   createdDate: string
   dueDate?: string
   isOverdue: boolean
@@ -45,6 +66,7 @@ export interface WorkOrderListResponse {
   page: number
   pageSize: number
   totalPages: number
+  counts?: { total: number; inProgress: number; open: number; onHold: number; overdue: number; highPriority: number }
 }
 
 export interface LookupItem {

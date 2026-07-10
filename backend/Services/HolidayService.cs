@@ -80,4 +80,22 @@ public class HolidayService : IHolidayService
 
         return await _holidayRepository.UpdateWorkingHoursAsync(workingHours);
     }
+
+    public async Task<IEnumerable<TechnicianLeaveDTO>> GetTechnicianLeavesAsync()
+        => await _holidayRepository.GetTechnicianLeavesAsync();
+
+    public async Task<int> CreateTechnicianLeaveAsync(CreateTechnicianLeaveRequest request, long? createdBy)
+    {
+        if (request.UserId <= 0)
+            throw new ValidationException("Technician is required");
+        if (request.FromDate == default || request.ToDate == default)
+            throw new ValidationException("Leave dates are required");
+        if (request.ToDate.Date < request.FromDate.Date)
+            throw new ValidationException("End date cannot be before start date");
+
+        return await _holidayRepository.CreateTechnicianLeaveAsync(request, createdBy);
+    }
+
+    public async Task<bool> DeleteTechnicianLeaveAsync(int leaveId)
+        => await _holidayRepository.DeleteTechnicianLeaveAsync(leaveId);
 }

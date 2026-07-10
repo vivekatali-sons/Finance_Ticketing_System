@@ -1,5 +1,49 @@
 namespace TicketingSystem.API.Models.DTOs;
 
+// ── Finance universal taxonomy (Section → MainCat → SubCat → Item) ──
+public class FinanceSectionDTO
+{
+    public int SectionId { get; set; }
+    public string Code { get; set; } = string.Empty;
+    public string Name { get; set; } = string.Empty;
+}
+
+// Used for both main-category and sub-category cascade levels (name + code).
+public class FinanceTaxNameDTO
+{
+    public string MainCatName { get; set; } = string.Empty;
+    public string? MainCatCode { get; set; }
+    public string SubCatName { get; set; } = string.Empty;
+    public string? SubCatCode { get; set; }
+}
+
+public class FinanceTaxItemDTO
+{
+    public long TaxonomyId { get; set; }
+    public string ItemName { get; set; } = string.Empty;
+    public string? SlaText { get; set; }
+    public int? SlaDays { get; set; }
+    public string? Priority { get; set; }
+    public bool AttachmentsRequired { get; set; }
+    public string? AttachmentsHint { get; set; }
+    // Extra SLA days contributed by this node's mandatory sub-tasks (0 if none),
+    // so the create-page preview can show the true end-to-end SLA.
+    public int? MandatoryTaskSlaDays { get; set; }
+}
+
+public class DueDatePreviewDTO
+{
+    public int SlaDays { get; set; }
+    public DateTime? DueDate { get; set; }
+}
+
+// One email-autocomplete suggestion (from the Intranet directory + app users).
+public class EmailSuggestionDTO
+{
+    public string? Name { get; set; }
+    public string? Email { get; set; }
+}
+
 public class ApiResponse<T>
 {
     public bool Success { get; set; }
@@ -59,26 +103,26 @@ public class ItemSlaDTO
 }
 
 // Admin → Business Units CRUD DTOs. Returned shape mirrors the lookup payload
-// (id/name/bu-group) plus IsActive so the admin table can render the toggle.
+// (id/name/code) plus IsActive so the admin table can render the toggle.
 public class BusinessUnitDTO
 {
     public long Id { get; set; }
     public string Name { get; set; } = string.Empty;
-    public string? BUGroup { get; set; }
+    public string? BUCode { get; set; }
     public bool IsActive { get; set; }
 }
 
 public class CreateBusinessUnitRequest
 {
     public string Name { get; set; } = string.Empty;
-    public string? BUGroup { get; set; }
+    public string? BUCode { get; set; }
     public bool IsActive { get; set; } = true;
 }
 
 public class UpdateBusinessUnitRequest
 {
     public string Name { get; set; } = string.Empty;
-    public string? BUGroup { get; set; }
+    public string? BUCode { get; set; }
     public bool IsActive { get; set; }
 }
 
@@ -109,4 +153,21 @@ public class TechnicianLookup
     public long Id { get; set; }
     public string Name { get; set; } = string.Empty;
     public bool IsActive { get; set; } = true;
+}
+
+// Filter-option lists for the All Tickets page. Both are derived from the SAME expressions
+// usp_WorkOrder_List renders (COALESCE over the taxonomy fallback), so an option can never
+// come back "No matches" and a visible value can never be missing an option.
+public class TicketFilterOptionsDTO
+{
+    public List<string> SubCategoryNames { get; set; } = new();
+    public List<string> CreatedByNames { get; set; } = new();
+}
+
+// Filter-option lists for the admin All Tasks page. Same guarantee as TicketFilterOptionsDTO:
+// derived from the expressions usp_FinanceTask_ListByAssignee renders and filters on.
+public class TaskFilterOptionsDTO
+{
+    public List<string> CategoryNames { get; set; } = new();
+    public List<string> SubCategoryNames { get; set; } = new();
 }

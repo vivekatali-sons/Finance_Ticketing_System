@@ -45,7 +45,7 @@ public class BusinessUnitDefinition
 {
     public long BusinessUnitId { get; set; }
     public string? BusinessUnitName { get; set; }
-    public string? BUGroup { get; set; }
+    public string? BUCode { get; set; }
     public bool IsActive { get; set; }
 }
 

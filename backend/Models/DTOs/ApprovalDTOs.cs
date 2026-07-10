@@ -22,6 +22,9 @@ public class CreateApprovalRequest
     public List<ApproverItem> Approvers { get; set; } = new();
     public string? EmailBody { get; set; }
     public string? EmailSubject { get; set; }
+    // Stored paths (AttachmentDTO.AttachmentPath) of ticket attachments to include
+    // with the approval email. Resolved to disk + shipped via the Graph outbox.
+    public List<string>? AttachmentPaths { get; set; }
 }
 
 public class ApproverItem
@@ -63,4 +66,21 @@ public class ApprovalSummary
     public int RejectedCount { get; set; }
     public string? OverallStatus { get; set; }
     public List<ApprovalDTO> Approvals { get; set; } = new();
+}
+
+// One pending ticket-level approval awaiting the current user (My Approvals).
+public class PendingTicketApproval
+{
+    public long ApprovalId { get; set; }
+    public long WorkOrderId { get; set; }
+    public string? TicketTitle { get; set; }
+    public int Sequence { get; set; }
+    public string? ApproverName { get; set; }
+    public string? ApproverEmail { get; set; }
+    public DateTime? CreatedOn { get; set; }
+    public string? RequesterName { get; set; }
+    public DateTime? DueDate { get; set; }
+    public string? CategoryName { get; set; }
+    // WHO the underlying ticket is assigned to (its technician) | admin "All Approvals".
+    public string? AssignedToName { get; set; }
 }

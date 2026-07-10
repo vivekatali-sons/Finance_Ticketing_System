@@ -19,6 +19,8 @@ public class ConversationDetailDTO
     public string? ReceivedEmailId { get; set; }
     public string? SenderName { get; set; }
     public string? SenderEmail { get; set; }
+    public string? ConvTo { get; set; }
+    public string? ConvCc { get; set; }
     public DateTime? CreatedOn { get; set; }
     public string? AttachmentPath { get; set; }
     public bool? IsIncoming { get; set; }
@@ -31,4 +33,7 @@ public class CreateConversationReplyRequest
     public string? Cc { get; set; }
     public string Subject { get; set; } = string.Empty;
     public string Body { get; set; } = string.Empty;
+    // When the email is sent from a task, this is set so that task is also put On Hold
+    // (awaiting reply) alongside the ticket.
+    public long? TaskId { get; set; }
 }

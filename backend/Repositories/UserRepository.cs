@@ -47,6 +47,7 @@ public class UserRepository : BaseRepository, IUserRepository
         parameters.Add("@IsActive", request.IsActive);
         parameters.Add("@SortBy", request.SortBy);
         parameters.Add("@SortDirection", request.SortDirection);
+        parameters.Add("@ViewerIsAdmin", request.ViewerIsAdmin);
         parameters.Add("@TotalCount", dbType: DbType.Int32, direction: ParameterDirection.Output);
 
         var items = await connection.QueryAsync<UserListItemDTO>(
@@ -56,7 +57,7 @@ public class UserRepository : BaseRepository, IUserRepository
         return (items, totalCount);
     }
 
-    public async Task<int> CreateAsync(string username, string passwordHash, string? email, string? fullName, int roleId)
+    public async Task<int> CreateAsync(string username, string passwordHash, string? email, string? fullName, int roleId, int? lineManagerUserId = null)
     {
         using var connection = CreateConnection();
         var parameters = new DynamicParameters();
@@ -65,6 +66,7 @@ public class UserRepository : BaseRepository, IUserRepository
         parameters.Add("@Email", email);
         parameters.Add("@FullName", fullName);
         parameters.Add("@RoleId", roleId);
+        parameters.Add("@LineManagerUserId", lineManagerUserId);
         parameters.Add("@NewUserId", dbType: DbType.Int32, direction: ParameterDirection.Output);
 
         await connection.ExecuteAsync("usp_User_Create", parameters,
@@ -81,7 +83,8 @@ public class UserRepository : BaseRepository, IUserRepository
             request.Email,
             request.FullName,
             request.RoleId,
-            request.IsActive
+            request.IsActive,
+            request.LineManagerUserId
         });
         return rowsAffected > 0;
     }

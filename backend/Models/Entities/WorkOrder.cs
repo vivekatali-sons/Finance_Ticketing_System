@@ -46,12 +46,22 @@ public class WorkOrderListItem
     public string? SubCategoryName { get; set; }
     public string? TechnicianName { get; set; }
     public string? SiteName { get; set; }
+    public string? BusinessUnitName { get; set; }
+    public string? BuCode { get; set; }
+    public string? SectionName { get; set; }
+    public string? SectionCode { get; set; }
+    public string? CreatedByName { get; set; }
     public DateTime? CreatedDate { get; set; }
     public DateTime? DueDate { get; set; }
     public long? StatusId { get; set; }
     public long? PriorityId { get; set; }
     public long? CategoryId { get; set; }
     public long? TechnicianId { get; set; }
+    // usp_WorkOrder_List returns these. Without them Dapper silently drops the columns and the
+    // DTO's SubCategoryId / RequesterId / CreatedById always reach the browser as null.
+    public long? SubCategoryId { get; set; }
+    public string? RequesterId { get; set; }
+    public string? CreatedById { get; set; }
 }
 
 public class WorkOrderDetail
@@ -76,6 +86,15 @@ public class WorkOrderDetail
     public string? StatusName { get; set; }
     public long? PriorityId { get; set; }
     public string? PriorityName { get; set; }
+
+    // Finance Section + universal taxonomy
+    public int? SectionId { get; set; }
+    public string? SectionCode { get; set; }
+    public string? SectionName { get; set; }
+    public long? FinanceTaxonomyId { get; set; }
+    public long? BusinessUnitId { get; set; }
+    public string? BUCode { get; set; }
+    public string? BusinessUnitName { get; set; }
 
     // Category Info
     public long? CategoryId { get; set; }
@@ -114,4 +133,7 @@ public class WorkOrderDetail
     public string? ItemName { get; set; }
     public long? ServiceCategoryId { get; set; }
     public string? ServiceCategoryName { get; set; }
+    // Per-item flag (from Finance_Taxonomy): when false, the ticket's "Add Task"
+    // button is hidden. Defaults true for legacy/migrated tickets with no taxonomy.
+    public bool AllowTaskCreation { get; set; } = true;
 }

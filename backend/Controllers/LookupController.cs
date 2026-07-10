@@ -79,6 +79,32 @@ public class LookupController : ControllerBase
         return Ok(ApiResponse<IEnumerable<LookupItem>>.Ok(result));
     }
 
+    // ── Finance universal taxonomy cascade (Section → MainCat → SubCat → Item) ──
+    [HttpGet("finance/sections")]
+    public async Task<ActionResult<ApiResponse<IEnumerable<FinanceSectionDTO>>>> GetFinanceSections([FromQuery] long? businessUnitId = null)
+        => Ok(ApiResponse<IEnumerable<FinanceSectionDTO>>.Ok(await _lookupService.GetFinanceSectionsAsync(businessUnitId)));
+
+    [HttpGet("finance/main-categories")]
+    public async Task<ActionResult<ApiResponse<IEnumerable<FinanceTaxNameDTO>>>> GetFinanceMainCats([FromQuery] long businessUnitId, [FromQuery] int sectionId)
+        => Ok(ApiResponse<IEnumerable<FinanceTaxNameDTO>>.Ok(await _lookupService.GetFinanceMainCategoriesAsync(businessUnitId, sectionId)));
+
+    [HttpGet("finance/sub-categories")]
+    public async Task<ActionResult<ApiResponse<IEnumerable<FinanceTaxNameDTO>>>> GetFinanceSubCats([FromQuery] long businessUnitId, [FromQuery] int sectionId, [FromQuery] string mainCat)
+        => Ok(ApiResponse<IEnumerable<FinanceTaxNameDTO>>.Ok(await _lookupService.GetFinanceSubCategoriesAsync(businessUnitId, sectionId, mainCat ?? "")));
+
+    [HttpGet("finance/items")]
+    public async Task<ActionResult<ApiResponse<IEnumerable<FinanceTaxItemDTO>>>> GetFinanceItems([FromQuery] long businessUnitId, [FromQuery] int sectionId, [FromQuery] string mainCat, [FromQuery] string subCat)
+        => Ok(ApiResponse<IEnumerable<FinanceTaxItemDTO>>.Ok(await _lookupService.GetFinanceItemsAsync(businessUnitId, sectionId, mainCat ?? "", subCat ?? "")));
+
+    [HttpGet("finance/preview-duedate")]
+    public async Task<ActionResult<ApiResponse<DueDatePreviewDTO>>> PreviewDueDate([FromQuery] int slaDays)
+        => Ok(ApiResponse<DueDatePreviewDTO>.Ok(await _lookupService.PreviewDueDateAsync(slaDays)));
+
+    // Email autocomplete for the Send-Email To/Cc fields (full Intranet directory + app users).
+    [HttpGet("email-suggestions")]
+    public async Task<ActionResult<ApiResponse<IEnumerable<EmailSuggestionDTO>>>> GetEmailSuggestions([FromQuery] string q)
+        => Ok(ApiResponse<IEnumerable<EmailSuggestionDTO>>.Ok(await _lookupService.GetEmailSuggestionsAsync(q ?? "")));
+
     [HttpGet("items/{subCategoryId}")]
     public async Task<ActionResult<ApiResponse<IEnumerable<ItemLookupItem>>>> GetItems(long subCategoryId)
     {
@@ -97,11 +123,17 @@ public class LookupController : ControllerBase
         return Ok(ApiResponse<ItemSlaDTO>.Ok(result));
     }
 
+    // Server-side searchable + paged. No params => full list (back-compat).
+    // search => case-insensitive name filter; take => cap results (e.g. 10).
     [HttpGet("technicians")]
-    public async Task<ActionResult<ApiResponse<IEnumerable<Technician>>>> GetTechnicians()
+    public async Task<ActionResult<ApiResponse<IEnumerable<Technician>>>> GetTechnicians([FromQuery] string? search = null, [FromQuery] int take = 0)
     {
-        var result = await _lookupService.GetTechniciansAsync();
-        return Ok(ApiResponse<IEnumerable<Technician>>.Ok(result));
+        IEnumerable<Technician> result = await _lookupService.GetTechniciansAsync();
+        if (!string.IsNullOrWhiteSpace(search))
+            result = result.Where(t => (t.TechnicianName ?? string.Empty).Contains(search, StringComparison.OrdinalIgnoreCase));
+        result = result.OrderBy(t => t.TechnicianName);
+        if (take > 0) result = result.Take(take);
+        return Ok(ApiResponse<IEnumerable<Technician>>.Ok(result.ToList()));
     }
 
     [HttpGet("techniciangroups")]
@@ -130,6 +162,24 @@ public class LookupController : ControllerBase
     {
         var result = await _lookupService.GetRequesterByEmailAsync(email ?? "");
         return Ok(ApiResponse<Requester?>.Ok(result));
+    }
+
+    // Option lists for the All Tickets multi-select filters. These MUST come from a lookup and
+    // not from the rows on screen: that list is server-side paged, so page-derived options only
+    // ever offer what is already visible.
+    [HttpGet("ticket-filters")]
+    public async Task<ActionResult<ApiResponse<TicketFilterOptionsDTO>>> GetTicketFilterOptions()
+    {
+        var result = await _lookupService.GetTicketFilterOptionsAsync();
+        return Ok(ApiResponse<TicketFilterOptionsDTO>.Ok(result));
+    }
+
+    // Option lists for the admin All Tasks multi-select filters (also server-side paged).
+    [HttpGet("task-filters")]
+    public async Task<ActionResult<ApiResponse<TaskFilterOptionsDTO>>> GetTaskFilterOptions()
+    {
+        var result = await _lookupService.GetTaskFilterOptionsAsync();
+        return Ok(ApiResponse<TaskFilterOptionsDTO>.Ok(result));
     }
 
     [HttpGet("sites")]

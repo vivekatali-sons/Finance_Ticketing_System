@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using TicketingSystem.API.Middleware;
 using TicketingSystem.API.Models.DTOs;
 using TicketingSystem.API.Services.Interfaces;
@@ -18,12 +19,14 @@ public class SLAController : ControllerBase
         _slaService = slaService;
     }
 
+    private int CurrentUserId() => int.TryParse(User.FindFirst(ClaimTypes.NameIdentifier)?.Value, out var id) ? id : 0;
+
     [HttpGet]
     [RequirePermission("sla.view")]
-    public async Task<ActionResult<ApiResponse<IEnumerable<SLAListItemDTO>>>> GetAll()
+    public async Task<ActionResult<ApiResponse<SLAListResponse>>> GetAll([FromQuery] SLAListRequest request)
     {
-        var result = await _slaService.GetAllAsync();
-        return Ok(ApiResponse<IEnumerable<SLAListItemDTO>>.Ok(result));
+        var result = await _slaService.GetAllAsync(request);
+        return Ok(ApiResponse<SLAListResponse>.Ok(result));
     }
 
     [HttpGet("{id}")]
@@ -54,7 +57,7 @@ public class SLAController : ControllerBase
     [RequirePermission("sla.manage")]
     public async Task<ActionResult<ApiResponse<long>>> Create([FromBody] CreateSLARequest request)
     {
-        var slaId = await _slaService.CreateAsync(request);
+        var slaId = await _slaService.CreateAsync(request, CurrentUserId());
         return CreatedAtAction(
             nameof(GetById),
             new { id = slaId },
@@ -66,15 +69,16 @@ public class SLAController : ControllerBase
     [RequirePermission("sla.manage")]
     public async Task<ActionResult<ApiResponse<bool>>> Update(long id, [FromBody] UpdateSLARequest request)
     {
-        var result = await _slaService.UpdateAsync(id, request);
+        var result = await _slaService.UpdateAsync(id, request, CurrentUserId());
         return Ok(ApiResponse<bool>.Ok(result, "SLA updated successfully"));
     }
 
-    [HttpDelete("{id}")]
+    // POST (not DELETE): IIS blocks DELETE/PUT/PATCH in this deployment.
+    [HttpPost("{id}/delete")]
     [RequirePermission("sla.manage")]
     public async Task<ActionResult<ApiResponse<bool>>> Delete(long id)
     {
-        var result = await _slaService.DeleteAsync(id);
+        var result = await _slaService.DeleteAsync(id, CurrentUserId());
         return Ok(ApiResponse<bool>.Ok(result, "SLA deleted successfully"));
     }
 }

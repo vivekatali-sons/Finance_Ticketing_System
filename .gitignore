@@ -6,7 +6,19 @@ frontend/node_modules/
 frontend/dist/
 backend/bin/
 backend/obj/
+poller/**/bin/
+poller/**/obj/
+poller/**/publish/
 deployment/
+
+# Poller secrets (Graph client secret etc.) — keep OUT of git
+poller/**/appsettings.Development.json
+poller/**/appsettings.Production.json
+poller/**/appsettings.Local.json
+poller/**/.env
+
+# Backend secrets (prod DB password, EDP/JWT secrets) — keep OUT of git
+backend/appsettings.Production.json
 
 # IDE
 .vs/
@@ -30,3 +42,11 @@ start.sh
 
 # Claude
 .claude/
+
+# User-uploaded ticket/task attachments (real invoices, bank details, 200MB test files)
+backend/Uploads/
+backend/uploads/
+
+# Publish output
+backend/publish/
+frontend/dist/

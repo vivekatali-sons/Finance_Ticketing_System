@@ -77,7 +77,7 @@ export function LoginPage({ mode = 'portal' }: { mode?: 'portal' | 'admin' }) {
               border: '1px solid rgba(0,150,57,0.15)',
             }}
           >
-            <img src="/logo-icon.svg" alt="Ali & Sons" className="h-7 w-7" style={{ filter: 'brightness(0) saturate(100%) invert(30%) sepia(95%) saturate(1500%) hue-rotate(120deg) brightness(95%)' }} />
+            <img src="/logo-icon.svg" alt="Ali & Sons" className="h-7 w-7" style={{ filter: 'brightness(0) invert(1)' }} />
           </div>
 
           {/* Logo text */}
@@ -85,7 +85,7 @@ export function LoginPage({ mode = 'portal' }: { mode?: 'portal' | 'admin' }) {
 
           {/* Subtitle */}
           <p className="text-[11px] font-medium uppercase tracking-[0.25em]" style={{ color: 'rgba(255,255,255,0.7)' }}>
-            Ticketing System
+            Finance Ticketing System
           </p>
 
           {/* Divider */}

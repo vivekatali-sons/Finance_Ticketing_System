@@ -3,22 +3,26 @@ import { useBodyScrollLock } from '@/hooks/useBodyScrollLock'
 import { useState, useEffect, useCallback } from 'react'
 import { useParams, useNavigate } from 'react-router'
 import {
-  ArrowLeft, Clock, User, FileText, Loader2,
+  Clock, User, FileText, Loader2,
   History, CheckCircle2, XCircle, X, Paperclip, Send, RefreshCw, ArrowRightLeft,
-  PauseCircle, Download, Info, Plus, Trash2, AlertTriangle, Mail,
+  PauseCircle, PlayCircle, Download, Info, Plus, Trash2, AlertTriangle, Mail, Pencil, Archive,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Avatar } from '@/components/ui/avatar'
 import { Badge } from '@/components/ui/badge'
-import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { Select } from '@/components/ui/select'
-import { cn } from '@/lib/utils'
+import { cn, formatTicketId, countWords, MIN_REASON_WORDS } from '@/lib/utils'
 import { useToast } from '@/components/ui/toast'
 import { useAuth } from '@/context/AuthContext'
 import { apiUrl, downloadAuthenticated } from '@/services/api'
+import { ticketService } from '@/services/ticketService'
 import { TicketTasksSection } from '@/components/TicketTasksSection'
+import { SearchableSelect } from '@/components/ui/searchable-select'
+import { lookupService, type FinanceSection, type FinanceTaxName, type FinanceTaxItem } from '@/services/lookupService'
+import { ConversationReplyModal } from '@/components/ConversationReplyModal'
+import { DetailHeader } from '@/components/DetailHeader'
 const sanitize = (html: string) => {
   const doc = new DOMParser().parseFromString(html, 'text/html')
   doc.querySelectorAll('script,iframe,object,embed').forEach(el => el.remove())
@@ -31,6 +35,9 @@ const sanitize = (html: string) => {
 interface TicketDetail {
   workOrderId: number; title: string; description: string; resolution: string | null
   statusName: string; statusId: number; priorityName: string; categoryName: string; categoryId: number
+  sectionName: string | null; sectionCode: string | null; sectionId: number | null; subCategoryName: string | null; itemName: string | null
+  financeTaxonomyId: number | null
+  businessUnitName: string | null; buCode: string | null; businessUnitId: number | null
   technicianName: string | null; technicianEmail: string | null
   requesterName: string; requesterEmail: string; requesterPhone: string | null
   requesterDepartment: string | null; requesterLocation: string | null
@@ -38,11 +45,13 @@ interface TicketDetail {
   createdDate: string; dueDate: string | null; resolvedDate: string | null; closedDate: string | null
   isOverdue: boolean
   onHoldReason: string | null; cancelledReason: string | null
+  allowTaskCreation?: boolean
 }
 
 interface HistoryEntry {
   id: number; fieldName: string; oldValue: string | null; newValue: string | null
   changedByUserId: string; changedByUserName: string; changedDateTime: string
+  action?: string | null; changedByRole?: string | null; changedByEmail?: string | null
 }
 
 interface OnHoldEntry {
@@ -63,6 +72,7 @@ interface ConversationListItem {
 interface ConversationDetail {
   conversationId: number; convTitle: string; convBody: string
   senderName: string; senderEmail: string; receivedEmailId: string
+  convTo?: string | null; convCc?: string | null
   isIncoming: boolean; createdOn: string
 }
 
@@ -79,8 +89,6 @@ interface ApprovalSummary {
 
 interface LookupItem { id: number; name: string }
 interface StatusReason { id: number; reasonText: string }
-interface SLAPreview { slaName: string; resolutionDays: number; resolutionHours: number }
-interface UserItem { userId: number; fullName: string; email: string; isActive: boolean }
 
 /* ============================== Constants ============================== */
 
@@ -136,6 +144,10 @@ function stripHtml(html: string): string {
   return el.textContent || el.innerText || ''
 }
 
+// True only when the (HTML) value has real visible text — guards body cards so a
+// whitespace/empty-tag legacy value doesn't render as an empty bordered box.
+const hasContent = (html: string | null | undefined): boolean => !!html && stripHtml(html).trim().length > 0
+
 const FINAL_STATUSES = ['resolved', 'closed', 'completed', 'cancelled']
 
 /* ============================== Modal Shell ============================== */
@@ -179,9 +191,25 @@ export function TicketDetailPage() {
   const { id } = useParams()
   const navigate = useNavigate()
   const toast = useToast()
-  const { user } = useAuth()
+  const { user, hasPermission, lookups } = useAuth()
   const isDark = useDarkMode()
   const isAdmin = user?.role === 'Admin'
+  const canAssign = isAdmin || hasPermission('tickets.reassign')
+  // A User cannot send/compose or reply to emails in-app (they reply from their own
+  // inbox; the poller maps it back via the [FIN-id] subject). Other roles can.
+  const canSendEmail = isAdmin || hasPermission('conversations.send_email')
+  // True when the current user is this ticket's requester but NOT its technician
+  // (nor admin / reassigner): a view-only experience. They can't add tasks or put
+  // tasks on hold, and when they email, the assigned technician is locked in Cc
+  // (instead of the requester being locked in To). If they're also the technician,
+  // they keep full access. `ticket` is referenced via closure (read at call time).
+  const requesterViewOnly = () => {
+    const me = (user?.email || '').toLowerCase()
+    if (!me || !ticket) return false
+    return me === (ticket.requesterEmail || '').toLowerCase()
+      && me !== (ticket.technicianEmail || '').toLowerCase()
+      && !isAdmin && !canAssign
+  }
 
   const authHeaders: Record<string, string> = { Authorization: `Bearer ${localStorage.getItem('token')}` }
   const jsonHeaders = { ...authHeaders, 'Content-Type': 'application/json' }
@@ -189,12 +217,31 @@ export function TicketDetailPage() {
   // Core data
   const [ticket, setTicket] = useState<TicketDetail | null>(null)
   const [loading, setLoading] = useState(true)
+  const [descLoading, setDescLoading] = useState(false)
+  const [loadFailed, setLoadFailed] = useState(false)
   const [statuses, setStatuses] = useState<LookupItem[]>([])
+  // DB-driven status transition matrix: the statuses THIS ticket may move to from its
+  // current status, already filtered server-side by the actor's admin rights. Drives the
+  // Change Status dropdown (replaces the old hard-coded string-matching). Empty for a
+  // locked ticket when the viewer isn't an admin.
+  const [allowedStatuses, setAllowedStatuses] = useState<{ statusId: number; statusName: string; requiresAdmin: boolean }[]>([])
   const [conversations, setConversations] = useState<ConversationListItem[]>([])
   const [attachments, setAttachments] = useState<Attachment[]>([])
   const [approvalSummary, setApprovalSummary] = useState<ApprovalSummary | null>(null)
   const [history, setHistory] = useState<HistoryEntry[]>([])
   const [onHoldHistory, setOnHoldHistory] = useState<OnHoldEntry[]>([])
+  // Count of tasks awaiting approval, bubbled up from TicketTasksSection so the
+  // header can show a "Task awaiting approval" badge while keeping real status.
+  const [awaitingApprovalCount, setAwaitingApprovalCount] = useState(0)
+  // Tasks that block resolving the ticket (not Completed/Cancelled).
+  const [openTaskCount, setOpenTaskCount] = useState(0)
+
+  // Reassign-ticket modal (technician + required reason).
+  const [showAssignModal, setShowAssignModal] = useState(false)
+  const [technicians, setTechnicians] = useState<{ technicianId: number; technicianName: string; email: string }[]>([])
+  const [assignTechId, setAssignTechId] = useState('')
+  const [assignReason, setAssignReason] = useState('')
+  const [assignSubmitting, setAssignSubmitting] = useState(false)
 
   // Modal visibility
   const [showStatusModal, setShowStatusModal] = useState(false)
@@ -217,15 +264,22 @@ export function TicketDetailPage() {
   const [statusSubmitting, setStatusSubmitting] = useState(false)
 
   // Category change form
-  const [categories, setCategories] = useState<LookupItem[]>([])
-  const [selectedCategoryId, setSelectedCategoryId] = useState('')
-  const [categorySla, setCategorySla] = useState<SLAPreview | null>(null)
-  const [categorySlaLoading, setCategorySlaLoading] = useState(false)
+  // Change Category — full taxonomy cascade (Department/Section → Main Cat → Sub Cat → Item),
+  // scoped to the ticket's Business Unit. Selecting an Item gives the FinanceTaxonomyId + SLA.
+  const [finSections, setFinSections] = useState<FinanceSection[]>([])
+  const [catCascade, setCatCascade] = useState({ sectionId: '', mainCat: '', subCat: '', taxonomyId: '' })
+  const [catMainCats, setCatMainCats] = useState<FinanceTaxName[]>([])
+  const [catSubCats, setCatSubCats] = useState<FinanceTaxName[]>([])
+  const [catItems, setCatItems] = useState<FinanceTaxItem[]>([])
+  const [catLoading, setCatLoading] = useState({ main: false, sub: false, item: false })
+  const [catDuePreview, setCatDuePreview] = useState<string | undefined>(undefined)
   const [categorySubmitting, setCategorySubmitting] = useState(false)
 
   // Resolution form
   const [resolutionText, setResolutionText] = useState('')
   const [resolutionSubmitting, setResolutionSubmitting] = useState(false)
+  const [resolutionFiles, setResolutionFiles] = useState<File[]>([])
+  const [releasingHold, setReleasingHold] = useState(false)
 
   // Approval send form
   const [allUsers, setAllUsers] = useState<{ id: number; name: string; email: string }[]>([])
@@ -233,6 +287,8 @@ export function TicketDetailPage() {
   const [approvalRecipients, setApprovalRecipients] = useState<{ uid: string; email: string; sequence: number }[]>([])
   const [approvalReason, setApprovalReason] = useState('')
   const [approvalEmailBody, setApprovalEmailBody] = useState('')
+  // Stored paths of ticket attachments to include with the approval email.
+  const [approvalAttachmentPaths, setApprovalAttachmentPaths] = useState<string[]>([])
   const [approvalSubmitting, setApprovalSubmitting] = useState(false)
 
   // Approval action (approve/reject)
@@ -250,11 +306,9 @@ export function TicketDetailPage() {
 
   // Reply form
   const [replyTo, setReplyTo] = useState('')
-  const [replyCc, setReplyCc] = useState('')
   const [replySubject, setReplySubject] = useState('')
-  const [replyBody, setReplyBody] = useState('')
-  const [replyFiles, setReplyFiles] = useState<File[]>([])
-  const [replySubmitting, setReplySubmitting] = useState(false)
+  // 'send' = composing a fresh email from the Description header; 'reply' = replying to a conversation.
+  const [composeMode, setComposeMode] = useState<'reply' | 'send'>('reply')
 
   // Pagination for history modals
   const [histPage, setHistPage] = useState(1)
@@ -263,23 +317,56 @@ export function TicketDetailPage() {
 
   /* ============================== Data Loading ============================== */
 
-  const loadTicket = useCallback(() => {
-    fetch(apiUrl(`/workorders/${id}`), { headers: authHeaders }).then(r => r.json())
-      .then(res => {
-        if (res.data) {
-          const d = res.data
-          d.technicianName = d.technician?.name || d.technicianName || null
-          d.technicianEmail = d.technician?.email || d.technicianEmail || null
-          d.requesterName = d.requester?.name || d.requesterName || null
-          d.requesterEmail = d.requester?.email || d.requesterEmail || null
-          d.requesterDepartment = d.requester?.department || d.requesterDepartment || null
-          d.requesterPhone = d.requester?.phone || d.requesterPhone || null
-          d.requesterLocation = d.requester?.location || d.requesterLocation || null
-          d.categoryId = d.categoryId || d.category?.id || 0
-          if (d.statusName === 'Assigned' && !d.technicianName) d.statusName = 'Unassigned'
-          setTicket(d)
-        }
-      }).catch(() => {}).finally(() => setLoading(false))
+  const normalizeTicket = (d: any) => {
+    d.technicianName = d.technician?.name || d.technicianName || null
+    d.technicianEmail = d.technician?.email || d.technicianEmail || null
+    d.requesterName = d.requester?.name || d.requesterName || null
+    d.requesterEmail = d.requester?.email || d.requesterEmail || null
+    d.requesterDepartment = d.requester?.department || d.requesterDepartment || null
+    d.requesterPhone = d.requester?.phone || d.requesterPhone || null
+    d.requesterLocation = d.requester?.location || d.requesterLocation || null
+    d.categoryId = d.categoryId || d.category?.id || 0
+    if (d.statusName === 'Assigned' && !d.technicianName) d.statusName = 'Unassigned'
+    return d
+  }
+
+  // Header-only refresh: updates meta (status / SLA / assignee / dates) WITHOUT re-fetching the
+  // multi-MB description. Preserves the already-loaded body, so status/task/assign actions don't
+  // re-pull the description. Use this for ALL post-action refreshes.
+  const loadHeader = useCallback(() => {
+    fetch(apiUrl(`/workorders/${id}/header`), { headers: authHeaders }).then(r => r.json())
+      .then(res => { if (res.data) setTicket((prev: any) => ({ ...normalizeTicket(res.data), description: prev?.description, resolution: prev?.resolution })) })
+      .catch(() => {}).finally(() => setLoading(false))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [id])
+
+  // Full initial load: header first (fast paint), then stream the heavy description ONCE.
+  // Resilient to transient connection drops (Pinggy tunnel): a network/5xx error auto-retries
+  // up to 3x before giving up, so a blink doesn't render a permanent "Ticket not found".
+  const loadTicket = useCallback((attempt = 0) => {
+    setLoadFailed(false)
+    fetch(apiUrl(`/workorders/${id}/header`), { headers: authHeaders })
+      .then(async r => {
+        if (r.status === 404) { setTicket(null); setLoading(false); return }   // genuine not found
+        if (!r.ok) throw new Error(String(r.status))                            // transient/server -> retry
+        const res = await r.json()
+        // Merge-safe: if the /description fetch already landed (race — small/empty
+        // descriptions return before this header), keep its description+resolution
+        // instead of clobbering them to the header's NULLs.
+        if (res?.data) setTicket((prev: any) => ({ ...normalizeTicket(res.data), description: prev?.description ?? null, resolution: prev?.resolution ?? null }))
+        setLoading(false)
+      })
+      .catch(() => {
+        if (attempt < 3) { window.setTimeout(() => loadTicket(attempt + 1), 1200); return }
+        setLoadFailed(true); setLoading(false)
+      })
+    if (attempt === 0) {
+      setDescLoading(true)
+      fetch(apiUrl(`/workorders/${id}/description`), { headers: authHeaders }).then(r => r.json())
+        .then(res => { if (res.data) setTicket((prev: any) => prev ? { ...prev, description: res.data.description, resolution: res.data.resolution } : { description: res.data.description, resolution: res.data.resolution }) })
+        .catch(() => {}).finally(() => setDescLoading(false))
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id])
 
   const loadConversations = useCallback(() => {
@@ -292,15 +379,35 @@ export function TicketDetailPage() {
       .then(res => { if (res.data) setAttachments(res.data) }).catch(() => {})
   }, [id])
 
+  // Add attachments to this ticket after creation (up to 300 MB each).
+  const [uploadingAtt, setUploadingAtt] = useState(false)
+  const addTicketAttachments = async (files: FileList | null) => {
+    if (!files || files.length === 0) return
+    setUploadingAtt(true)
+    try {
+      await ticketService.uploadAttachments(Number(id), files)  // centralized upload (same as Create)
+      toast.success(`${files.length} file(s) attached`); loadAttachments()
+    } catch (e: any) { toast.error(e?.message || 'Upload failed (check the file type/size)') } finally { setUploadingAtt(false) }
+  }
+
   const loadApprovals = useCallback(() => {
     fetch(apiUrl(`/approvals/workorder/${id}`), { headers: authHeaders }).then(r => r.json())
       .then(res => { if (res.data) setApprovalSummary(res.data) }).catch(() => {})
   }, [id])
 
-  const loadStatuses = useCallback(() => {
-    fetch(apiUrl('/lookup/statuses/active'), { headers: authHeaders }).then(r => r.json())
-      .then(res => { if (res.data) setStatuses(res.data) }).catch(() => {})
-  }, [])
+  // Status options for the Change Status modal come from the session-cached master
+  // lookups (/lookup/all) — no dedicated /lookup/statuses/active call on this page.
+  useEffect(() => {
+    if (lookups?.statuses) setStatuses(lookups.statuses.filter((s: any) => s.isActive !== false) as any)
+  }, [lookups])
+
+  // The allowed targets depend on the ticket's CURRENT status, so reload whenever the
+  // ticket reloads (e.g. after a status change). 403 (no change_status permission) just
+  // yields an empty list — the button is permission-gated anyway.
+  const loadAllowedStatuses = useCallback(() => {
+    fetch(apiUrl(`/workorders/${id}/allowed-statuses`), { headers: authHeaders }).then(r => r.json())
+      .then(res => setAllowedStatuses(Array.isArray(res?.data) ? res.data : [])).catch(() => setAllowedStatuses([]))
+  }, [id])
 
   useEffect(() => {
     setLoading(true)
@@ -308,14 +415,48 @@ export function TicketDetailPage() {
     loadConversations()
     loadAttachments()
     loadApprovals()
-    loadStatuses()
+    loadAllowedStatuses()
     fetch(apiUrl(`/workorders/${id}/history`), { headers: authHeaders }).then(r => r.json())
       .then(res => { if (res.data) setHistory(res.data) }).catch(() => {})
-    fetch(apiUrl(`/workorders/${id}/onhold-history`), { headers: authHeaders }).then(r => r.json())
-      .then(res => { if (res.data) setOnHoldHistory(res.data) }).catch(() => {})
+    // On-hold history loads on demand when the On-Hold history modal opens (it refetches there).
   }, [id])
 
-  const reloadAll = () => { loadTicket(); loadConversations(); loadAttachments(); loadApprovals() }
+  const reloadAll = () => { loadHeader(); loadConversations(); loadAttachments(); loadApprovals(); loadAllowedStatuses() }
+
+  const loadHistory = () => {
+    fetch(apiUrl(`/workorders/${id}/history`), { headers: authHeaders }).then(r => r.json())
+      .then(res => { if (res.data) setHistory(res.data) }).catch(() => {})
+  }
+
+  const openAssignModal = () => {
+    setAssignTechId('')
+    setAssignReason('')
+    setShowAssignModal(true)
+    if (technicians.length === 0) {
+      fetch(apiUrl('/lookup/technicians'), { headers: authHeaders }).then(r => r.json())
+        .then(res => { if (res.data) setTechnicians(res.data) }).catch(() => {})
+    }
+  }
+
+  const submitAssign = async () => {
+    if (!assignTechId || !assignReason.trim()) return
+    setAssignSubmitting(true)
+    try {
+      const res = await fetch(apiUrl(`/workorders/${id}/assign`), {
+        method: 'POST', headers: jsonHeaders,
+        body: JSON.stringify({ technicianId: Number(assignTechId), reason: assignReason.trim() }),
+      })
+      const data = await res.json()
+      if (res.ok && data.success !== false) {
+        toast.success('Ticket reassigned')
+        setShowAssignModal(false)
+        loadHeader(); loadHistory()
+      } else {
+        toast.error(data.message || 'Failed to reassign ticket')
+      }
+    } catch (e: any) { toast.error(e.message || 'Failed to reassign ticket') }
+    finally { setAssignSubmitting(false) }
+  }
 
   /* ============================== Helpers ============================== */
 
@@ -374,10 +515,20 @@ export function TicketDetailPage() {
       const reasonText = selectedReasonId ? statusReasons.find(r => r.id === Number(selectedReasonId))?.reasonText : undefined
       const combined = [reasonText, additionalInfo].filter(Boolean).join(' - ')
 
+      // Cancelling a ticket requires meaningful additional info (>= 5 words). Guard here
+      // too (the button is also disabled) so it can never slip through.
+      if (isCancelled && countWords(additionalInfo) < MIN_REASON_WORDS) {
+        toast.error(`Please add additional information of at least ${MIN_REASON_WORDS} words explaining the cancellation.`)
+        setStatusSubmitting(false)
+        return
+      }
+
       const body: Record<string, unknown> = { statusId: Number(selectedStatusId) }
       if (needsResolution()) body.resolution = statusResolution
       if (isOnHold && combined) body.onHoldReason = combined
-      if (isCancelled && combined) body.cancelledReason = combined
+      // Send the dropdown reason + the free-text details separately so the backend can
+      // validate the details word-count and store the combined reason.
+      if (isCancelled) { body.cancelledReason = reasonText; body.cancelledDetails = additionalInfo }
 
       const res = await fetch(apiUrl(`/workorders/${id}/status`), {
         method: 'POST', headers: jsonHeaders, body: JSON.stringify(body),
@@ -402,41 +553,68 @@ export function TicketDetailPage() {
 
   /* ============================== Category Change ============================== */
 
+  const catBuId = ticket?.businessUnitId || 0
+
   const openCategoryModal = async () => {
-    if (categories.length === 0) {
-      try {
-        const res = await fetch(apiUrl('/lookup/categories'), { headers: authHeaders })
-        const data = await res.json()
-        if (data.data) setCategories(data.data)
-      } catch { toast.error('Failed to load categories'); return }
-    }
-    setSelectedCategoryId('')
-    setCategorySla(null)
+    setCatCascade({ sectionId: '', mainCat: '', subCat: '', taxonomyId: '' })
+    setCatMainCats([]); setCatSubCats([]); setCatItems([]); setCatDuePreview(undefined)
     setShowCategoryModal(true)
+    if (finSections.length === 0) {
+      try { const r = await lookupService.getFinanceSections(); setFinSections(r.data || []) }
+      catch { toast.error('Failed to load departments') }
+    }
   }
 
-  const handleCategorySelect = async (val: string) => {
-    setSelectedCategoryId(val)
-    setCategorySla(null)
-    if (Number(val) !== ticket?.categoryId) {
-      setCategorySlaLoading(true)
-      try {
-        const res = await fetch(apiUrl(`/sla/category/${val}`), { headers: authHeaders })
-        const data = await res.json()
-        if (data.success && data.data) setCategorySla(data.data)
-      } catch {} finally { setCategorySlaLoading(false) }
+  // Cascade: each pick resets deeper levels + loads the next list (BU-scoped to the ticket).
+  const pickCatSection = async (sid: string) => {
+    setCatCascade({ sectionId: sid, mainCat: '', subCat: '', taxonomyId: '' })
+    setCatMainCats([]); setCatSubCats([]); setCatItems([]); setCatDuePreview(undefined)
+    if (!sid || !catBuId) return
+    setCatLoading(l => ({ ...l, main: true }))
+    try { const r = await lookupService.getFinanceMainCategories(catBuId, Number(sid)); setCatMainCats(r.data || []) }
+    catch {} finally { setCatLoading(l => ({ ...l, main: false })) }
+  }
+  const pickCatMain = async (mc: string) => {
+    setCatCascade(c => ({ ...c, mainCat: mc, subCat: '', taxonomyId: '' }))
+    setCatSubCats([]); setCatItems([]); setCatDuePreview(undefined)
+    if (!mc || !catBuId) return
+    setCatLoading(l => ({ ...l, sub: true }))
+    try { const r = await lookupService.getFinanceSubCategories(catBuId, Number(catCascade.sectionId), mc); setCatSubCats(r.data || []) }
+    catch {} finally { setCatLoading(l => ({ ...l, sub: false })) }
+  }
+  const pickCatSub = async (sc: string) => {
+    setCatCascade(c => ({ ...c, subCat: sc, taxonomyId: '' }))
+    setCatItems([]); setCatDuePreview(undefined)
+    if (!sc || !catBuId) return
+    setCatLoading(l => ({ ...l, item: true }))
+    try { const r = await lookupService.getFinanceItems(catBuId, Number(catCascade.sectionId), catCascade.mainCat, sc); setCatItems(r.data || []) }
+    catch {} finally { setCatLoading(l => ({ ...l, item: false })) }
+  }
+  const pickCatItem = async (tid: string) => {
+    setCatCascade(c => ({ ...c, taxonomyId: tid }))
+    setCatDuePreview(undefined)
+    const leaf = catItems.find(i => String(i.taxonomyId) === tid)
+    if (leaf?.slaDays && leaf.slaDays > 0) {
+      try { const r = await lookupService.getFinanceDueDatePreview(leaf.slaDays); setCatDuePreview(r.data?.dueDate) } catch {}
     }
   }
 
   const handleCategorySubmit = async () => {
-    if (!selectedCategoryId || !ticket) return
-    if (Number(selectedCategoryId) === ticket.categoryId) { setShowCategoryModal(false); return }
+    if (!catCascade.taxonomyId || !ticket) return
+    if (Number(catCascade.taxonomyId) === ticket.financeTaxonomyId) { setShowCategoryModal(false); return }
     setCategorySubmitting(true)
     try {
-      await fetch(apiUrl(`/workorders/${id}`), {
+      // Dedicated, permission-gated endpoint (tickets.change_category) — not the broad
+      // tickets.edit path. Returns 403 for roles without the permission.
+      const res = await fetch(apiUrl(`/workorders/${id}/category`), {
         method: 'POST', headers: jsonHeaders,
-        body: JSON.stringify({ categoryId: Number(selectedCategoryId) }),
+        body: JSON.stringify({ financeTaxonomyId: Number(catCascade.taxonomyId) }),
       })
+      if (!res.ok) {
+        const err = await res.json().catch(() => null)
+        toast.error(err?.message || 'Failed to update category')
+        return
+      }
       toast.success('Category updated, SLA recalculated')
       setShowCategoryModal(false)
       reloadAll()
@@ -453,20 +631,57 @@ export function TicketDetailPage() {
 
   const handleResolutionSubmit = async () => {
     if (!resolutionText.trim()) return
+    // Resolving a ticket marks it Completed/Resolved; only allowed once every task is done.
+    if (openTaskCount > 0) { toast.error('Complete or cancel all tasks before resolving the ticket.'); return }
+    // Save via the dedicated resolve endpoint, gated on tickets.add_resolution and
+    // DECOUPLED from tickets.change_status — so an assignee (who has add_resolution but
+    // not change_status) can resolve their own work. The backend marks it Completed.
     setResolutionSubmitting(true)
     try {
-      const res = await fetch(apiUrl(`/workorders/${id}/status`), {
+      // 1) Attach files FIRST (ticket is still open here) via the SAME centralized upload
+      //    that Create Ticket uses. If a file is rejected we surface the real reason and do
+      //    NOT resolve — so the attachment is never silently lost behind a "saved" toast.
+      if (resolutionFiles.length > 0) {
+        try {
+          await ticketService.uploadAttachments(Number(id), resolutionFiles)
+        } catch (e: any) {
+          toast.error(e?.message || 'Could not attach the file (check the file type/size). The ticket was not resolved.')
+          setResolutionSubmitting(false)
+          return
+        }
+      }
+      // 2) Save the resolution (marks the ticket Completed).
+      const res = await fetch(apiUrl(`/workorders/${id}/resolve`), {
         method: 'POST', headers: jsonHeaders,
-        body: JSON.stringify({ statusId: ticket!.statusId, resolution: resolutionText }),
+        body: JSON.stringify({ resolution: resolutionText }),
       })
-      const data = await res.json()
+      let data: any = {}
+      try { data = await res.json() } catch { /* empty body (e.g. error with no payload) */ }
       if (res.ok && data.success !== false) {
-        toast.success('Resolution saved successfully')
+        const attached = resolutionFiles.length
+        setResolutionFiles([])
+        toast.success(attached > 0 ? `Resolution saved · ${attached} file(s) attached · ticket marked Completed` : 'Resolution saved · ticket marked Completed')
         setShowResolutionModal(false)
         reloadAll()
-      } else { toast.error(data.message || 'Failed to save resolution') }
+      } else { toast.error(data.message || data.error || 'Failed to save resolution') }
     } catch (e: any) { toast.error(e.message || 'Failed to save resolution') }
     finally { setResolutionSubmitting(false) }
+  }
+
+  /* ============================== Release Hold ============================== */
+
+  const handleReleaseHold = async () => {
+    setReleasingHold(true)
+    try {
+      const res = await fetch(apiUrl(`/workorders/${id}/release-hold`), { method: 'POST', headers: jsonHeaders })
+      let data: any = {}
+      try { data = await res.json() } catch { /* empty body */ }
+      if (res.ok && data.success !== false) {
+        toast.success('Hold released · ticket resumed')
+        reloadAll()
+      } else { toast.error(data.message || data.error || 'Failed to release hold') }
+    } catch (e: any) { toast.error(e.message || 'Failed to release hold') }
+    finally { setReleasingHold(false) }
   }
 
   /* ============================== Approval Send ============================== */
@@ -475,16 +690,19 @@ export function TicketDetailPage() {
     setApprovalRecipients([{ uid: Date.now().toString(), email: '', sequence: 1 }])
     setApprovalReason('')
     setApprovalEmailBody('')
+    // Pre-select all ticket attachments so the approver gets the supporting docs.
+    setApprovalAttachmentPaths(attachments.map(a => a.attachmentPath))
     setShowApprovalModal(true)
     if (allUsers.length === 0) {
       setUsersLoading(true)
       try {
-        const res = await fetch(apiUrl('/users?page=1&pageSize=200'), { headers: authHeaders })
+        // Use the assignable-users lookup (open to any authenticated user) — NOT
+        // /users, which needs the users.view permission an Assignee doesn't have,
+        // so the recipient dropdown came back empty for non-admins.
+        const res = await fetch(apiUrl('/tasks/assignable-users'), { headers: authHeaders })
         const data = await res.json()
-        const items = data.data?.items || data.data || []
-        setAllUsers(items.filter((u: UserItem) => u.isActive !== false).map((u: UserItem) => ({
-          id: u.userId, name: u.fullName, email: u.email,
-        })))
+        const items: { userId: number; fullName: string; email?: string }[] = data.data || []
+        setAllUsers(items.filter(u => u.email).map(u => ({ id: u.userId, name: u.fullName, email: u.email! })))
       } catch {} finally { setUsersLoading(false) }
     }
   }
@@ -507,15 +725,15 @@ export function TicketDetailPage() {
     const valid = approvalRecipients.filter(r => r.email)
     if (valid.length === 0) { toast.info('Please add at least one recipient'); return }
     if (!approvalReason.trim()) { toast.info('Please enter a reason for approval'); return }
-    const seqs = valid.map(r => r.sequence)
-    if (new Set(seqs).size !== seqs.length) { toast.info('Each recipient must have a unique stage'); return }
 
     setApprovalSubmitting(true)
     try {
-      const approvers = valid.map(item => {
+      // Stage = the recipient's position (auto). approverId MUST be the real user id
+      // so the approval shows up in that user's My Approvals.
+      const approvers = valid.map((item, idx) => {
         const u = allUsers.find(u => u.email === item.email)
-        return { approverId: 0, approverEmail: item.email, approverName: u?.name || '', sequence: item.sequence }
-      }).sort((a, b) => a.sequence - b.sequence)
+        return { approverId: u?.id ?? 0, approverEmail: item.email, approverName: u?.name || '', sequence: idx + 1 }
+      })
 
       const res = await fetch(apiUrl('/approvals'), {
         method: 'POST', headers: jsonHeaders,
@@ -523,6 +741,7 @@ export function TicketDetailPage() {
           workOrderId: Number(id), approvers,
           emailSubject: `Approval Request - Ticket #${id}`,
           emailBody: approvalEmailBody || undefined,
+          attachmentPaths: approvalAttachmentPaths.length ? approvalAttachmentPaths : undefined,
         }),
       })
       const data = await res.json()
@@ -566,7 +785,7 @@ export function TicketDetailPage() {
         toast.success(`Approval ${approvalActionType.toLowerCase()} successfully`)
         setShowApprovalActionModal(false)
         loadApprovals()
-        loadTicket()
+        loadHeader()
       } else { toast.error(data.message || 'Failed to update approval status') }
     } catch (e: any) { toast.error(e.message || 'Failed to update approval') }
     finally { setApprovalActionSubmitting(false) }
@@ -600,7 +819,11 @@ export function TicketDetailPage() {
     setConvAttachments([])
     setConvAttLoading(true)
     try {
-      const res = await fetch(apiUrl(`/workorders/${id}/attachments?conversationId=${convId}`), { headers: authHeaders })
+      // This conversation's OWN attachments (not the ticket's). The workorder
+      // attachments endpoint ignores conversationId and returns ALL ticket files,
+      // which leaked the creation attachment into every email — use the
+      // conversation-scoped endpoint instead.
+      const res = await fetch(apiUrl(`/conversations/${convId}/attachments?workOrderId=${id}`), { headers: authHeaders })
       const data = await res.json()
       if (data.data) setConvAttachments(data.data)
     } catch {} finally { setConvAttLoading(false) }
@@ -610,39 +833,32 @@ export function TicketDetailPage() {
 
   const openReplyModal = () => {
     if (!selectedConv) return
-    const subj = selectedConv.convTitle?.startsWith('Re:') ? selectedConv.convTitle : `Re: ${selectedConv.convTitle || ''}`
+    const token = ticket ? `[FIN-${ticket.workOrderId}]` : ''
+    let subj = selectedConv.convTitle?.startsWith('Re:') ? selectedConv.convTitle : `Re: ${selectedConv.convTitle || ''}`
+    if (token && !subj.includes(token)) subj = `${subj} ${token}`.trim()
+    setComposeMode('reply')
     setReplyTo(selectedConv.senderEmail || selectedConv.receivedEmailId || '')
-    setReplyCc('')
     setReplySubject(subj)
-    setReplyBody('')
-    setReplyFiles([])
     setShowConvModal(false)
     setShowReplyModal(true)
   }
 
-  const handleReplySubmit = async () => {
-    if (!replyTo.trim() || !replySubject.trim() || !replyBody.trim()) {
-      toast.info('Please fill in all required fields'); return
-    }
-    setReplySubmitting(true)
-    try {
-      const fd = new FormData()
-      fd.append('workOrderId', String(ticket!.workOrderId))
-      fd.append('to', replyTo)
-      if (replyCc) fd.append('cc', replyCc)
-      fd.append('subject', replySubject)
-      fd.append('body', replyBody)
-      replyFiles.forEach(f => fd.append('attachments', f))
-
-      const res = await fetch(apiUrl('/conversations/reply'), { method: 'POST', headers: authHeaders, body: fd })
-      const data = await res.json()
-      if (res.ok && data.success !== false) {
-        toast.success('Reply sent successfully')
-        setShowReplyModal(false)
-        loadConversations()
-      } else { toast.error(data.message || 'Failed to send reply') }
-    } catch (e: any) { toast.error(e.message || 'Failed to send reply') }
-    finally { setReplySubmitting(false) }
+  // Compose a fresh email from the Description card header. Prefills the
+  // requester as recipient and "Re: <ticket title>" as subject; reuses the
+  // same shared ConversationReplyModal + /conversations/reply backend path.
+  const openSendEmailModal = () => {
+    if (!ticket) return
+    // Lock the ticket-id token into the subject so the requester's reply threads
+    // back into this ticket's conversation (the poller matches [FIN-<id>]).
+    const token = `[FIN-${ticket.workOrderId}]`
+    const base = ticket.title?.startsWith('Re:') ? ticket.title : `Re: ${ticket.title || ''}`
+    const subj = base.includes(token) ? base : `${base} ${token}`.trim()
+    setComposeMode('send')
+    // A view-only requester is the sender, so To is left for them to fill (the
+    // technician is locked in Cc by the modal); otherwise seed the requester.
+    setReplyTo(requesterViewOnly() ? '' : (ticket.requesterEmail || ''))
+    setReplySubject(subj)
+    setShowReplyModal(true)
   }
 
   /* ============================== History Modal Open ============================== */
@@ -670,15 +886,15 @@ export function TicketDetailPage() {
   /* ============================== Status filter for dropdown ============================== */
 
   const filteredStatuses = () => {
-    if (!ticket) return []
-    const currentName = ticket.statusName.toLowerCase()
-    const isOnHold = currentName.includes('hold')
-    return statuses.filter(s => {
-      if (s.id === ticket.statusId) return false
-      if (!isOnHold) return true
-      const n = s.name.toLowerCase()
-      return n.includes('progress') || n.includes('cancel')
-    })
+    // Options come straight from the DB-driven transition matrix
+    // (/workorders/{id}/allowed-statuses), which already encodes everything the old
+    // hard-coded rules did: locked tickets reopen-only & admin-only, no manual Closed,
+    // no Unassigned, the On Hold restrictions, etc. — all editable from the DB now.
+    // The ONLY gate left here is dynamic (not a static transition): you can't
+    // Complete/Resolve a ticket while it still has open tasks.
+    return allowedStatuses
+      .filter(s => !(openTaskCount > 0 && /resolv|complet/i.test(s.statusName)))
+      .map(s => ({ id: s.statusId, name: s.statusName }))
   }
 
   /* ============================== Render ============================== */
@@ -691,67 +907,108 @@ export function TicketDetailPage() {
 
   if (!ticket) return (
     <div className="text-center py-24">
-      <h2 className="text-lg font-semibold text-foreground">Ticket not found</h2>
-      <Button variant="outline" onClick={() => navigate('/tickets')} className="mt-4">Back to Tickets</Button>
+      {loadFailed ? (
+        <>
+          <h2 className="text-lg font-semibold text-foreground">Couldn't load this ticket</h2>
+          <p className="text-sm text-muted-foreground mt-1">The connection dropped. Please retry.</p>
+          <div className="mt-4 flex items-center justify-center gap-2">
+            <Button onClick={() => { setLoadFailed(false); setLoading(true); loadTicket() }}>Retry</Button>
+            <Button variant="outline" onClick={() => navigate('/tickets')}>Back to Tickets</Button>
+          </div>
+        </>
+      ) : (
+        <>
+          <h2 className="text-lg font-semibold text-foreground">Ticket not found</h2>
+          <Button variant="outline" onClick={() => navigate('/tickets')} className="mt-4">Back to Tickets</Button>
+        </>
+      )}
     </div>
   )
 
-  return (
-    <div className="max-w-[1400px] mx-auto">
-      {/* ==================== HERO HEADER ==================== */}
-      <div className={cn(
-        'rounded-xl p-6 sm:p-7 mb-6 relative overflow-hidden',
-        isDark ? 'bg-slate-900' : 'bg-gradient-to-br from-slate-800 to-slate-900'
-      )}>
-        <div className="absolute -top-10 -right-10 w-48 h-48 rounded-full bg-blue-500/10" />
-        <div className="absolute top-5 right-8 w-28 h-28 rounded-full bg-blue-500/5" />
+  // A legacy resolution can be whitespace/empty HTML (truthy but no real text);
+  // treat "has a resolution" as "has visible text" everywhere in the render.
+  const resolutionHasText = hasContent(ticket.resolution)
 
-        {/* Top row: Back + Actions */}
-        <div className="flex justify-between items-center mb-5 relative z-10">
-          <button onClick={() => navigate('/tickets')}
-            className="flex items-center gap-2 text-white/70 hover:text-white text-[13px] rounded-md border border-white/15 px-3 py-1.5 transition-colors cursor-pointer">
-            <ArrowLeft className="h-3.5 w-3.5" /> Back to Tickets
-          </button>
-          <div className="flex gap-2">
-            {isAdmin && (
+  // Change Status + Change Category are gated on PERMISSIONS (tickets.change_status /
+  // tickets.change_category), the same gates the backend enforces (RequirePermission).
+  // Both are granted only to Admin / Manager / Supervisor — Assignee, User and BPO do
+  // NOT hold them, so those roles never see either action. Re-grant to any role later
+  // from Roles & Permissions (no code change).
+  const canChangeStatus = isAdmin || hasPermission('tickets.change_status')
+  const canChangeCategory = isAdmin || hasPermission('tickets.change_category')
+  // Resolution + approval actions are permission-driven (NOT hard-coded to admin) so
+  // an Assignee on their ticket can add the resolution / send for approval. Toggle
+  // these per role from Roles & Permissions (tickets.add_resolution / tickets.send_approval).
+  const canAddResolution = isAdmin || hasPermission('tickets.add_resolution')
+  const canSendApproval = isAdmin || hasPermission('tickets.send_approval')
+  // Release Hold: own permission (decoupled from Change Status) so an assignee can
+  // resume their held ticket. Only meaningful while the ticket is actually On Hold.
+  const canReleaseHold = isAdmin || hasPermission('tickets.release_hold')
+  const isOnHold = ticket ? ticket.statusName.toLowerCase() === 'on hold' : false
+
+  // Closed / Cancelled are LOCKED terminal states: the ticket is view-only (no send
+  // email, add task, reassign, resolution, approval).
+  const isLocked = ticket ? ['closed', 'cancelled'].includes(ticket.statusName.toLowerCase()) : false
+  // Show Change Status ONLY when the DB matrix actually returns at least one target for
+  // this user — a button that opens an empty dropdown is pointless. Closed is fully
+  // terminal (no rows) so it never shows; a Cancelled ticket still shows it to an admin
+  // (whose only option is reopen -> In Progress). No hardcoded status checks here.
+  const canChangeStatusNow = canChangeStatus && allowedStatuses.length > 0
+
+  return (
+    <div className="w-full">
+      {/* ==================== HERO HEADER ==================== */}
+      <DetailHeader
+        onBack={() => navigate('/tickets')}
+        backLabel="Back to Tickets"
+        eyebrow={`Ticket ${formatTicketId(ticket.workOrderId)}`}
+        title={ticket.title}
+        actions={((canChangeCategory && !isLocked) || canChangeStatusNow) ? (
+          <>
+            {canChangeCategory && !isLocked && (
               <Button variant="ghost" size="sm" onClick={openCategoryModal}
                 className="text-white border border-white/20 bg-white/10 hover:bg-white/20 text-[12px] h-8">
                 <ArrowRightLeft className="h-3.5 w-3.5 mr-1.5" /> Change Category
               </Button>
             )}
-            {isAdmin && (
+            {canChangeStatusNow && (
               <Button variant="ghost" size="sm" onClick={() => setShowStatusModal(true)}
                 className="text-white border border-white/20 bg-white/10 hover:bg-white/20 text-[12px] h-8">
                 <RefreshCw className="h-3.5 w-3.5 mr-1.5" /> Change Status
               </Button>
             )}
-          </div>
-        </div>
-
-        {/* Ticket number + Title */}
-        <div className="relative z-10 mb-4">
-          <span className="text-blue-400 text-[13px] font-semibold tracking-wider uppercase block mb-1">
-            Ticket #{ticket.workOrderId}
+          </>
+        ) : undefined}
+      >
+        <Badge variant={STATUS_VARIANT[ticket.statusName] || 'muted'} className="text-[12px] px-3 py-1">{ticket.statusName}</Badge>
+        {/* A ticket created in THIS system always carries a FinanceTaxonomyId
+            (Section + taxonomy are mandatory on create). Migrated/legacy tickets
+            have none, so that — not the id — is the reliable "legacy" signal. */}
+        {!ticket.financeTaxonomyId && (
+          <span title="This ticket was migrated from the previous (legacy) ticketing system. Its full description loads from the archive.">
+            <Badge variant="muted"
+              className="text-[12px] px-3 py-1 border border-amber-400/40 bg-amber-500/15 text-amber-200">
+              <Archive className="h-3.5 w-3.5 mr-1.5" /> Legacy · Migrated from old system
+            </Badge>
           </span>
-          <h1 className="text-white text-xl sm:text-2xl font-bold leading-tight max-w-[70%]">{ticket.title}</h1>
-        </div>
-
-        {/* Badges + Meta */}
-        <div className="flex items-center gap-3 flex-wrap relative z-10">
-          <Badge variant={STATUS_VARIANT[ticket.statusName] || 'muted'} className="text-[12px] px-3 py-1">{ticket.statusName}</Badge>
-          <Badge variant={PRIORITY_VARIANT[ticket.priorityName] || 'muted'} className="text-[12px] px-3 py-1">{ticket.priorityName} Priority</Badge>
+        )}
+        {awaitingApprovalCount > 0 && (
+          <Badge variant="warning" className="text-[12px] px-3 py-1">
+            {awaitingApprovalCount > 1 ? `${awaitingApprovalCount} tasks awaiting approval` : 'Task awaiting approval'}
+          </Badge>
+        )}
+        <Badge variant={PRIORITY_VARIANT[ticket.priorityName] || 'muted'} className="text-[12px] px-3 py-1">{ticket.priorityName} Priority</Badge>
+        <span className="text-white/50 text-[12px] flex items-center gap-1.5">
+          <Clock className="h-3 w-3" /> {formatDate(ticket.createdDate)}
+        </span>
+        {ticket.categoryName && <span className="text-white/50 text-[12px]">{ticket.categoryName}</span>}
+        {ticket.technicianName && (
           <span className="text-white/50 text-[12px] flex items-center gap-1.5">
-            <Clock className="h-3 w-3" /> {formatDate(ticket.createdDate)}
+            <User className="h-3 w-3" /> {ticket.technicianName}
           </span>
-          {ticket.categoryName && <span className="text-white/50 text-[12px]">{ticket.categoryName}</span>}
-          {ticket.technicianName && (
-            <span className="text-white/50 text-[12px] flex items-center gap-1.5">
-              <User className="h-3 w-3" /> {ticket.technicianName}
-            </span>
-          )}
-          {ticket.isOverdue && <Badge variant="danger" className="text-[11px] px-2.5 py-0.5 font-bold">OVERDUE</Badge>}
-        </div>
-      </div>
+        )}
+        {ticket.isOverdue && <Badge variant="danger" className="text-[11px] px-2.5 py-0.5 font-bold">OVERDUE</Badge>}
+      </DetailHeader>
 
       {/* ==================== INFO METRICS GRID ==================== */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
@@ -766,7 +1023,13 @@ export function TicketDetailPage() {
             </span>
           ), accent: ticket.isOverdue ? 'text-red-500' : 'text-amber-500' },
         ].map(item => (
-          <Card key={item.label} className={cn('p-4', ticket.isOverdue && item.label === 'Due Date' && 'border-destructive/30 bg-destructive/5')}>
+          <Card key={item.label} className={cn('p-4 relative', ticket.isOverdue && item.label === 'Due Date' && 'border-destructive/30 bg-destructive/5')}>
+            {item.label === 'Assigned To' && canAssign && !isLocked && (
+              <button onClick={openAssignModal} title="Reassign ticket"
+                className="absolute top-2 right-2 flex h-6 w-6 items-center justify-center rounded-md text-muted-foreground/60 hover:bg-accent hover:text-foreground transition-colors cursor-pointer">
+                <Pencil className="h-3.5 w-3.5" />
+              </button>
+            )}
             <div className="flex items-center gap-3">
               <div className={cn('h-10 w-10 rounded-lg flex items-center justify-center shrink-0', isDark ? 'bg-muted' : 'bg-muted/50')}>
                 <item.icon className={cn('h-4.5 w-4.5', item.accent)} />
@@ -783,8 +1046,11 @@ export function TicketDetailPage() {
       {/* ==================== SECONDARY INFO STRIP ==================== */}
       <div className="flex gap-6 mb-6 px-5 py-3.5 rounded-lg bg-muted/50 border border-border/50 flex-wrap">
         {[
-          { label: 'Category', value: ticket.categoryName },
-          { label: 'Site', value: ticket.siteName || 'N/A' },
+          { label: 'Section', value: ticket.sectionName ? (ticket.sectionCode ? `${ticket.sectionCode} | ${ticket.sectionName}` : ticket.sectionName) : 'N/A' },
+          { label: 'Category', value: ticket.categoryName || 'N/A' },
+          { label: 'Sub-Category', value: ticket.subCategoryName || 'N/A' },
+          { label: 'Item', value: ticket.itemName || 'N/A' },
+          { label: 'Business Unit', value: ticket.businessUnitName ? (ticket.buCode ? `${ticket.buCode} | ${ticket.businessUnitName}` : ticket.businessUnitName) : 'N/A' },
           { label: 'SLA', value: ticket.slaName || 'N/A' },
           { label: 'Created', value: formatDate(ticket.createdDate) },
         ].map((item, idx, arr) => (
@@ -805,12 +1071,24 @@ export function TicketDetailPage() {
 
           {/* Description */}
           <Card>
-            <div className="px-5 py-3 border-b border-border bg-muted/30 rounded-t-xl">
+            <div className="px-5 py-3 border-b border-border bg-muted/30 rounded-t-xl flex items-center justify-between">
               <h3 className="text-[14px] font-semibold text-foreground">Description</h3>
+              {!isLocked && canSendEmail && (
+                <Button size="sm" variant="outline" onClick={openSendEmailModal}>
+                  <Send className="h-3.5 w-3.5 mr-1.5" /> Send Email
+                </Button>
+              )}
             </div>
-            {ticket.description ? (
+            {hasContent(ticket.description) ? (
               <div className="p-5 border-l-[3px] border-blue-500 text-[13px] leading-relaxed text-foreground/80 max-h-[450px] overflow-auto prose prose-sm max-w-none dark:prose-invert"
                 dangerouslySetInnerHTML={{ __html: sanitize(ticket.description) }} />
+            ) : descLoading ? (
+              <div className="p-5 space-y-2.5">
+                <div className="h-3.5 bg-muted rounded animate-pulse w-[92%]" />
+                <div className="h-3.5 bg-muted rounded animate-pulse w-[78%]" />
+                <div className="h-3.5 bg-muted rounded animate-pulse w-[85%]" />
+                <div className="h-3.5 bg-muted rounded animate-pulse w-[60%]" />
+              </div>
             ) : (
               <div className="p-5 text-center text-[13px] text-muted-foreground italic">No description provided</div>
             )}
@@ -819,42 +1097,55 @@ export function TicketDetailPage() {
           {/* Tasks delegated within this ticket */}
           <TicketTasksSection
             ticketId={ticket.workOrderId}
-            defaultCategoryId={ticket.categoryId}
+            businessUnitId={ticket.businessUnitId}
+            businessUnitLabel={ticket.businessUnitName ? (ticket.buCode ? `${ticket.buCode} | ${ticket.businessUnitName}` : ticket.businessUnitName) : null}
+            sectionId={ticket.sectionId}
+            sectionLabel={ticket.sectionName ? (ticket.sectionCode ? `${ticket.sectionCode} | ${ticket.sectionName}` : ticket.sectionName) : null}
+            categoryName={ticket.categoryName}
+            subCategoryName={ticket.subCategoryName}
+            itemName={ticket.itemName}
+            requesterEmail={ticket.requesterEmail}
+            technicianEmail={ticket.technicianEmail}
+            onAwaitingApprovalCountChange={setAwaitingApprovalCount}
+            onOpenTaskCountChange={setOpenTaskCount}
+            onTasksChanged={() => { loadHeader(); loadHistory() }}
+            locked={isLocked}
+            allowTaskCreation={ticket.allowTaskCreation}
           />
 
           {/* Resolution */}
-          {ticket.resolution && (
+          {hasContent(ticket.resolution) && (
             <Card className="border-emerald-200 dark:border-emerald-800/50">
               <div className="px-5 py-3 border-b border-emerald-200 dark:border-emerald-800/50 bg-emerald-50 dark:bg-emerald-950/20 rounded-t-xl flex items-center gap-2">
                 <CheckCircle2 className="h-4 w-4 text-emerald-600" />
                 <h3 className="text-[14px] font-semibold text-emerald-800 dark:text-emerald-400">Resolution</h3>
               </div>
               <div className="p-5 border-l-[3px] border-emerald-500 text-[13px] leading-relaxed text-foreground/80 max-h-[350px] overflow-auto"
-                dangerouslySetInnerHTML={{ __html: sanitize(ticket.resolution) }} />
+                dangerouslySetInnerHTML={{ __html: sanitize(ticket.resolution || '') }} />
             </Card>
           )}
 
           {/* On Hold Reason */}
-          {ticket.onHoldReason && (
+          {hasContent(ticket.onHoldReason) && (
             <Card className="border-amber-200 dark:border-amber-800/50">
               <div className="px-5 py-3 border-b border-amber-200 dark:border-amber-800/50 bg-amber-50 dark:bg-amber-950/20 rounded-t-xl flex items-center gap-2">
                 <PauseCircle className="h-4 w-4 text-amber-600" />
                 <h3 className="text-[14px] font-semibold text-amber-800 dark:text-amber-400">On Hold Reason</h3>
               </div>
               <div className="p-5 border-l-[3px] border-amber-500 text-[13px] leading-relaxed text-foreground/80 max-h-[300px] overflow-auto"
-                dangerouslySetInnerHTML={{ __html: sanitize(ticket.onHoldReason) }} />
+                dangerouslySetInnerHTML={{ __html: sanitize(ticket.onHoldReason || '') }} />
             </Card>
           )}
 
           {/* Cancelled Reason */}
-          {ticket.cancelledReason && (
+          {hasContent(ticket.cancelledReason) && (
             <Card className="border-red-200 dark:border-red-800/50">
               <div className="px-5 py-3 border-b border-red-200 dark:border-red-800/50 bg-red-50 dark:bg-red-950/20 rounded-t-xl flex items-center gap-2">
                 <XCircle className="h-4 w-4 text-red-600" />
                 <h3 className="text-[14px] font-semibold text-red-800 dark:text-red-400">Cancelled Reason</h3>
               </div>
               <div className="p-5 border-l-[3px] border-red-500 text-[13px] leading-relaxed text-foreground/80 max-h-[300px] overflow-auto"
-                dangerouslySetInnerHTML={{ __html: sanitize(ticket.cancelledReason) }} />
+                dangerouslySetInnerHTML={{ __html: sanitize(ticket.cancelledReason || '') }} />
             </Card>
           )}
 
@@ -864,6 +1155,14 @@ export function TicketDetailPage() {
               <Paperclip className="h-4 w-4 text-blue-500" />
               <h3 className="text-[14px] font-semibold text-foreground">Attachments</h3>
               <span className="text-[11px] text-muted-foreground bg-muted rounded-full px-2 py-0.5">{attachments.length}</span>
+              {!isLocked && (
+                <label className={cn('ml-auto flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-[12px] font-medium cursor-pointer transition-colors', uploadingAtt ? 'text-muted-foreground' : 'text-info hover:bg-accent/10')}>
+                  {uploadingAtt ? <RefreshCw className="h-3.5 w-3.5 animate-spin" /> : <Plus className="h-3.5 w-3.5" />}
+                  {uploadingAtt ? 'Uploading...' : 'Add'}
+                  <input type="file" multiple hidden disabled={uploadingAtt}
+                    onChange={e => { addTicketAttachments(e.target.files); e.currentTarget.value = '' }} />
+                </label>
+              )}
             </div>
             <div className="p-5">
               {attachments.length > 0 ? (
@@ -1081,6 +1380,9 @@ export function TicketDetailPage() {
                     .sort((a, b) => new Date(a.changedDateTime).getTime() - new Date(b.changedDateTime).getTime())
                     .forEach(h => {
                       const field = (h.fieldName || '').toUpperCase()
+                      // The synthetic "Created" node above already represents
+                      // ticket creation; skip the duplicate history row for it.
+                      if (field === 'CREATED') return
                       if (field === 'STATUSID' || field === 'STATUS') {
                         const { dot, ring } = dotByStatus(h.newValue)
                         const isAssigned = (h.newValue || '').toLowerCase().includes('assigned')
@@ -1091,7 +1393,9 @@ export function TicketDetailPage() {
                       } else if (field === 'CATEGORYID' || field === 'CATEGORY') {
                         events.push({
                           label: 'Category changed',
-                          sub: [h.oldValue, h.newValue].filter(Boolean).join(' → ') || (h.changedByUserName ? `by ${h.changedByUserName}` : undefined),
+                          // prev → new, plus who made the change (timestamp is shown alongside).
+                          sub: [[h.oldValue, h.newValue].filter(Boolean).join(' → '), h.changedByUserName ? `by ${h.changedByUserName}` : '']
+                            .filter(Boolean).join('  ·  ') || undefined,
                           date: h.changedDateTime,
                           dot: 'bg-purple-500', ring: 'ring-purple-100 dark:ring-purple-950',
                         })
@@ -1110,12 +1414,15 @@ export function TicketDetailPage() {
                           dot: 'bg-amber-500', ring: 'ring-amber-100 dark:ring-amber-950',
                         })
                       } else if (h.fieldName) {
-                        // Generic catch-all for any other tracked field
+                        // Task / SLA rows already carry a full sentence in newValue;
+                        // show it directly (no redundant field-name prefix), clamped to 2 lines.
+                        const narrative = field.startsWith('TASK') || field.startsWith('SLA')
                         events.push({
-                          label: h.fieldName,
-                          sub: [h.oldValue, h.newValue].filter(Boolean).join(' → ') || (h.changedByUserName ? `by ${h.changedByUserName}` : undefined),
+                          label: narrative ? (h.newValue || h.fieldName) : h.fieldName,
+                          sub: narrative ? undefined : ([h.oldValue, h.newValue].filter(Boolean).join(' → ') || (h.changedByUserName ? `by ${h.changedByUserName}` : undefined)),
                           date: h.changedDateTime,
-                          dot: 'bg-slate-400', ring: 'ring-slate-100 dark:ring-slate-800',
+                          dot: field.includes('CANCEL') || field.includes('REJECT') ? 'bg-rose-500' : field.includes('SLA') ? 'bg-amber-500' : narrative ? 'bg-indigo-500' : 'bg-slate-400',
+                          ring: 'ring-slate-100 dark:ring-slate-800',
                         })
                       }
                     })
@@ -1127,8 +1434,8 @@ export function TicketDetailPage() {
                           <div className={cn('w-2.5 h-2.5 rounded-full ring-4', e.dot, e.ring)} />
                           {!isLast && <div className="w-0.5 h-8 bg-border" />}
                         </div>
-                        <div className={isLast ? '' : 'pb-4'}>
-                          <p className="text-[11px] text-muted-foreground">{e.label}{e.sub ? ` · ${e.sub}` : ''}</p>
+                        <div className={cn('min-w-0', isLast ? '' : 'pb-4')}>
+                          <p className="text-[11px] text-muted-foreground line-clamp-2">{e.label}{e.sub ? ` · ${e.sub}` : ''}</p>
                           <p className="text-[13px] font-medium text-foreground">{formatDate(e.date)}</p>
                         </div>
                       </div>
@@ -1145,12 +1452,20 @@ export function TicketDetailPage() {
               <h3 className="text-[14px] font-semibold text-foreground">Quick Actions</h3>
             </div>
             <div className="p-4 space-y-2.5">
-              {isAdmin && (
+              {/* Release Hold — the assignee (anyone with tickets.release_hold) can resume
+                  a held ticket. Only shown while the ticket is actually On Hold. */}
+              {canReleaseHold && isOnHold && (
+                <Button variant="outline" onClick={handleReleaseHold} disabled={releasingHold}
+                  className="w-full justify-start text-[12px] h-9 gap-2 border-emerald-300 text-emerald-700 hover:bg-emerald-50 dark:border-emerald-800/60 dark:text-emerald-400 dark:hover:bg-emerald-950/20">
+                  <PlayCircle className="h-3.5 w-3.5" /> {releasingHold ? 'Releasing…' : 'Release Hold'}
+                </Button>
+              )}
+              {canAddResolution && !isLocked && (
                 <Button variant="outline" className="w-full justify-start text-[12px] h-9 gap-2" onClick={openResolutionModal}>
                   <FileText className="h-3.5 w-3.5" /> {ticket.resolution ? 'Edit Resolution' : 'Add Resolution'}
                 </Button>
               )}
-              {isAdmin && (
+              {canSendApproval && !isLocked && (
                 <Button variant="outline" className="w-full justify-start text-[12px] h-9 gap-2"
                   onClick={openApprovalModal} disabled={isInFinalState()}>
                   <Send className="h-3.5 w-3.5" /> Send for Approval
@@ -1177,25 +1492,25 @@ export function TicketDetailPage() {
           )}>
             <div className={cn(
               'flex items-center gap-3.5 p-5',
-              ticket.resolution
+              resolutionHasText
                 ? 'bg-gradient-to-r from-emerald-50 to-emerald-100/50 dark:from-emerald-950/30 dark:to-emerald-950/10'
                 : 'bg-gradient-to-r from-amber-50 to-amber-100/50 dark:from-amber-950/30 dark:to-amber-950/10'
             )}>
               <div className={cn(
                 'h-11 w-11 rounded-full flex items-center justify-center shrink-0',
-                ticket.resolution ? 'bg-emerald-200 dark:bg-emerald-900' : 'bg-amber-200 dark:bg-amber-900'
+                resolutionHasText ? 'bg-emerald-200 dark:bg-emerald-900' : 'bg-amber-200 dark:bg-amber-900'
               )}>
-                {ticket.resolution
+                {resolutionHasText
                   ? <CheckCircle2 className="h-5 w-5 text-emerald-600" />
                   : <Clock className="h-5 w-5 text-amber-600" />
                 }
               </div>
               <div>
-                <p className={cn('text-[13px] font-semibold', ticket.resolution ? 'text-emerald-800 dark:text-emerald-400' : 'text-amber-800 dark:text-amber-400')}>
-                  {ticket.resolution ? 'Resolution Entered' : 'Resolution Pending'}
+                <p className={cn('text-[13px] font-semibold', resolutionHasText ? 'text-emerald-800 dark:text-emerald-400' : 'text-amber-800 dark:text-amber-400')}>
+                  {resolutionHasText ? 'Resolution Entered' : 'Resolution Pending'}
                 </p>
-                <p className={cn('text-[11px]', ticket.resolution ? 'text-emerald-600 dark:text-emerald-500' : 'text-amber-600 dark:text-amber-500')}>
-                  {ticket.resolution ? 'Ready for approval or closure' : 'Add resolution before closing'}
+                <p className={cn('text-[11px]', resolutionHasText ? 'text-emerald-600 dark:text-emerald-500' : 'text-amber-600 dark:text-amber-500')}>
+                  {resolutionHasText ? 'Ready for approval or closure' : 'Add resolution before closing'}
                 </p>
               </div>
             </div>
@@ -1205,10 +1520,40 @@ export function TicketDetailPage() {
 
       {/* ==================== MODALS ==================== */}
 
+      {/* Reassign Ticket Modal (technician + required reason) */}
+      <Modal open={showAssignModal} onClose={() => setShowAssignModal(false)} width="max-w-md">
+        <ModalHeader title="Reassign ticket" subtitle={`Currently: ${ticket.technicianName || 'Unassigned'}`} onClose={() => setShowAssignModal(false)} />
+        <div className="p-6 space-y-4">
+          <div>
+            <label className="text-[11px] font-medium text-muted-foreground uppercase tracking-wider mb-1.5 block">Reassign to</label>
+            <SearchableSelect value={assignTechId} onChange={setAssignTechId}
+              placeholder={technicians.length ? 'Select a person' : 'Loading...'}
+              options={technicians.map(t => ({ value: t.technicianId, label: t.technicianName, keywords: t.email || '' }))} />
+          </div>
+          <div>
+            <label className="text-[11px] font-medium text-muted-foreground uppercase tracking-wider mb-1.5 block">Reason for reassignment <span className="text-destructive">*</span></label>
+            <Textarea value={assignReason} onChange={e => setAssignReason(e.target.value)} rows={3} maxLength={500}
+              placeholder="Why is this ticket being reassigned? (recorded in the ticket audit history)" />
+          </div>
+        </div>
+        <div className="flex justify-end gap-2 px-6 py-4 border-t border-border">
+          <Button variant="outline" size="sm" onClick={() => setShowAssignModal(false)}>Cancel</Button>
+          <Button size="sm" disabled={!assignTechId || !assignReason.trim() || assignSubmitting} onClick={submitAssign}>
+            {assignSubmitting ? <Loader2 className="h-3.5 w-3.5 animate-spin mr-1" /> : null} Reassign
+          </Button>
+        </div>
+      </Modal>
+
       {/* 1. Status Change Modal */}
       <Modal open={showStatusModal} onClose={() => { setShowStatusModal(false); resetStatusForm() }} width="max-w-md">
         <ModalHeader title="Change Status" subtitle={`Currently: ${ticket.statusName}`} onClose={() => { setShowStatusModal(false); resetStatusForm() }} />
         <div className="p-6 space-y-4 overflow-y-auto max-h-[55vh]">
+          {openTaskCount > 0 && (
+            <div className="flex items-start gap-2 rounded-lg border border-amber-300/50 bg-amber-50 dark:bg-amber-950/20 dark:border-amber-800/40 px-3 py-2.5 text-[12px] text-amber-700 dark:text-amber-300">
+              <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" />
+              <span>This ticket has {openTaskCount} open task{openTaskCount === 1 ? '' : 's'}. Resolve and Closed are unavailable until every task is completed or cancelled.</span>
+            </div>
+          )}
           <div>
             <label className="text-[11px] font-medium text-muted-foreground uppercase tracking-wider mb-1.5 block">New Status</label>
             <Select value={selectedStatusId} onChange={e => handleStatusIdChange(e.target.value)}
@@ -1228,10 +1573,25 @@ export function TicketDetailPage() {
                     options={statusReasons.map(r => ({ value: r.id, label: r.reasonText }))} />
                 )}
               </div>
-              <div>
-                <label className="text-[11px] font-medium text-muted-foreground uppercase tracking-wider mb-1.5 block">Additional Information</label>
-                <Textarea value={additionalInfo} onChange={e => setAdditionalInfo(e.target.value)} rows={3} placeholder="Optional details..." />
-              </div>
+              {(() => {
+                const isCancel = selectedStatusName().includes('cancel')
+                const words = countWords(additionalInfo)
+                const short = isCancel && words < MIN_REASON_WORDS
+                return (
+                  <div>
+                    <label className="text-[11px] font-medium text-muted-foreground uppercase tracking-wider mb-1.5 block">
+                      Additional Information {isCancel && <span className="text-destructive">*</span>}
+                    </label>
+                    <Textarea value={additionalInfo} onChange={e => setAdditionalInfo(e.target.value)} rows={3}
+                      placeholder={isCancel ? `Explain why this ticket is being cancelled (at least ${MIN_REASON_WORDS} words)…` : 'Optional details...'} />
+                    {isCancel && (
+                      <p className={cn('text-[10.5px] mt-1', short ? 'text-destructive' : 'text-muted-foreground')}>
+                        {short ? `At least ${MIN_REASON_WORDS} words required` : 'Looks good'} · {words} word{words === 1 ? '' : 's'}
+                      </p>
+                    )}
+                  </div>
+                )
+              })()}
             </>
           )}
           {needsResolution() && (
@@ -1242,7 +1602,7 @@ export function TicketDetailPage() {
           )}
         </div>
         <div className="flex justify-end gap-2 px-6 py-4 border-t border-border shrink-0">
-          <Button size="sm" onClick={handleStatusSubmit} disabled={!selectedStatusId || statusSubmitting || (needsReason() && !selectedReasonId) || (needsResolution() && !statusResolution.trim())}>
+          <Button size="sm" onClick={handleStatusSubmit} disabled={!selectedStatusId || statusSubmitting || (needsReason() && !selectedReasonId) || (needsResolution() && !statusResolution.trim()) || (selectedStatusName().includes('cancel') && countWords(additionalInfo) < MIN_REASON_WORDS)}>
             {statusSubmitting ? <Loader2 className="h-3.5 w-3.5 animate-spin mr-1" /> : null} Update Status
           </Button>
           <Button variant="outline" size="sm" onClick={() => { setShowStatusModal(false); resetStatusForm() }}>Cancel</Button>
@@ -1250,35 +1610,80 @@ export function TicketDetailPage() {
       </Modal>
 
       {/* 2. Category Change Modal */}
-      <Modal open={showCategoryModal} onClose={() => setShowCategoryModal(false)} width="max-w-lg">
+      <Modal open={showCategoryModal} onClose={() => setShowCategoryModal(false)} width="max-w-2xl">
         <ModalHeader title="Change Category" onClose={() => setShowCategoryModal(false)} />
         <div className="p-6 space-y-4 overflow-y-auto max-h-[55vh]">
           <div className="flex items-center gap-2 p-3 rounded-lg bg-blue-50 dark:bg-blue-950/20 border border-blue-200 dark:border-blue-800/50 text-[12px] text-blue-700 dark:text-blue-400">
             <Info className="h-3.5 w-3.5 shrink-0" /> SLA and due date will update based on the new category.
           </div>
           <div>
-            <label className="text-[11px] font-medium text-muted-foreground uppercase tracking-wider mb-1.5 block">Current Category</label>
-            <div className="text-[13px] font-medium text-foreground p-2.5 rounded-lg bg-muted border border-border">{ticket.categoryName || 'Not set'}</div>
+            <label className="text-[11px] font-medium text-muted-foreground uppercase tracking-wider mb-1.5 block">Current</label>
+            {(() => {
+              // Show the live taxonomy as a clean, aligned 2x2 grid of labeled cells —
+              // the same Department / Main Category / Sub Category / Item shape as the
+              // editable cascade below it. Captioned cells read clearly even when a name
+              // repeats (sub == item is common); long values truncate with a tooltip.
+              const path = [
+                { level: 'Department', value: ticket.sectionCode },
+                { level: 'Main Category', value: ticket.categoryName },
+                { level: 'Sub Category', value: ticket.subCategoryName },
+                { level: 'Item', value: ticket.itemName },
+              ]
+              if (path.every(p => !p.value))
+                return <div className="text-[13px] text-muted-foreground p-2.5 rounded-lg bg-muted border border-border">Not set</div>
+              return (
+                <div className="grid grid-cols-2 gap-x-4 gap-y-2.5 p-3 rounded-lg bg-muted border border-border">
+                  {path.map(p => (
+                    <div key={p.level} className="min-w-0">
+                      <div className="text-[9px] uppercase tracking-wider text-muted-foreground mb-0.5">{p.level}</div>
+                      <div className="text-[12.5px] font-medium text-foreground truncate" title={p.value || ''}>{p.value || '—'}</div>
+                    </div>
+                  ))}
+                </div>
+              )
+            })()}
           </div>
-          <div>
-            <label className="text-[11px] font-medium text-muted-foreground uppercase tracking-wider mb-1.5 block">New Category</label>
-            <Select value={selectedCategoryId} onChange={e => handleCategorySelect(e.target.value)}
-              placeholder="Select a category..."
-              options={categories.filter(c => c.id !== ticket.categoryId).map(c => ({ value: c.id, label: c.name }))} />
-            <p className="text-[10px] text-muted-foreground mt-1">Selecting a new category will update the SLA timeline</p>
-          </div>
-          {categorySlaLoading && (
-            <div className="flex items-center gap-2 text-[12px] text-muted-foreground py-1"><Loader2 className="h-3 w-3 animate-spin" /> Looking up SLA...</div>
-          )}
-          {categorySla && !categorySlaLoading && (
-            <div className="flex items-center gap-2 p-3 rounded-lg bg-emerald-50 dark:bg-emerald-950/20 border border-emerald-200 dark:border-emerald-800/50 text-[12px] text-emerald-700 dark:text-emerald-400">
-              <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
-              <span>New SLA: <strong>{categorySla.slaName}</strong> - {categorySla.resolutionDays > 0 ? `${categorySla.resolutionDays}d ` : ''}{categorySla.resolutionHours > 0 ? `${categorySla.resolutionHours}h` : ''}</span>
+          {/* Full taxonomy cascade, scoped to this ticket's Business Unit. Each level is
+              disabled (shows Loading) until its parent resolves — no stale options. */}
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="text-[11px] font-medium text-muted-foreground uppercase tracking-wider mb-1.5 block">Department</label>
+              <SearchableSelect value={catCascade.sectionId} onChange={pickCatSection} placeholder="Select department…"
+                options={finSections.map(s => ({ value: s.sectionId, label: s.name ? `${s.code} | ${s.name}` : s.code, keywords: `${s.code} ${s.name || ''}` }))} />
             </div>
-          )}
+            <div>
+              <label className="text-[11px] font-medium text-muted-foreground uppercase tracking-wider mb-1.5 block">Main Category</label>
+              <SearchableSelect value={catCascade.mainCat} onChange={pickCatMain} disabled={!catCascade.sectionId || catLoading.main}
+                placeholder={catLoading.main ? 'Loading…' : 'Select main category…'}
+                options={catMainCats.map(m => ({ value: m.mainCatName, label: m.mainCatName }))} />
+            </div>
+            <div>
+              <label className="text-[11px] font-medium text-muted-foreground uppercase tracking-wider mb-1.5 block">Sub Category</label>
+              <SearchableSelect value={catCascade.subCat} onChange={pickCatSub} disabled={!catCascade.mainCat || catLoading.sub}
+                placeholder={catLoading.sub ? 'Loading…' : 'Select sub category…'}
+                options={catSubCats.map(s => ({ value: s.subCatName, label: s.subCatName }))} />
+            </div>
+            <div>
+              <label className="text-[11px] font-medium text-muted-foreground uppercase tracking-wider mb-1.5 block">Item</label>
+              <SearchableSelect value={catCascade.taxonomyId} onChange={pickCatItem} disabled={!catCascade.subCat || catLoading.item}
+                placeholder={catLoading.item ? 'Loading…' : 'Select item…'}
+                options={catItems.map(i => ({ value: i.taxonomyId, label: i.itemName }))} />
+            </div>
+          </div>
+          {(() => {
+            const leaf = catItems.find(i => String(i.taxonomyId) === catCascade.taxonomyId)
+            if (!leaf) return <p className="text-[10px] text-muted-foreground">Pick down to an Item — the SLA is set at the item level.</p>
+            return (
+              <div className="flex items-center gap-2 p-3 rounded-lg bg-emerald-50 dark:bg-emerald-950/20 border border-emerald-200 dark:border-emerald-800/50 text-[12px] text-emerald-700 dark:text-emerald-400">
+                <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
+                <span>New SLA: <strong>{leaf.slaText || (leaf.slaDays ? `${leaf.slaDays} day${leaf.slaDays === 1 ? '' : 's'}` : 'No SLA')}</strong>
+                  {catDuePreview && <> · Due {formatDate(catDuePreview)}</>}</span>
+              </div>
+            )
+          })()}
         </div>
         <div className="flex justify-end gap-2 px-6 py-4 border-t border-border shrink-0">
-          <Button size="sm" onClick={handleCategorySubmit} disabled={!selectedCategoryId || categorySubmitting}>
+          <Button size="sm" onClick={handleCategorySubmit} disabled={!catCascade.taxonomyId || categorySubmitting}>
             {categorySubmitting ? <Loader2 className="h-3.5 w-3.5 animate-spin mr-1" /> : null} Update Category
           </Button>
           <Button variant="outline" size="sm" onClick={() => setShowCategoryModal(false)}>Cancel</Button>
@@ -1297,6 +1702,26 @@ export function TicketDetailPage() {
               maxLength={4000}
               placeholder="Describe in detail how the issue was resolved..." />
             <p className="text-[10px] text-muted-foreground mt-1 text-right">{resolutionText.length} / 4000</p>
+          </div>
+          <div>
+            <label className="text-[12px] font-medium text-foreground mb-1.5 block">Attachments <span className="text-muted-foreground font-normal">(optional)</span></label>
+            <label className="flex items-center justify-center gap-2 h-10 rounded-md border border-dashed border-border text-[12px] text-muted-foreground hover:bg-accent/40 cursor-pointer transition-colors">
+              <Paperclip className="h-3.5 w-3.5" /> Click to attach files
+              <input type="file" multiple className="hidden"
+                onChange={e => { setResolutionFiles(prev => [...prev, ...Array.from(e.target.files || [])]); e.currentTarget.value = '' }} />
+            </label>
+            {resolutionFiles.length > 0 && (
+              <div className="mt-2 space-y-1">
+                {resolutionFiles.map((f, i) => (
+                  <div key={`${f.name}-${i}`} className="flex items-center gap-2 text-[12px] px-2.5 py-1.5 rounded-md bg-accent/40">
+                    <Paperclip className="h-3 w-3 text-muted-foreground shrink-0" />
+                    <span className="flex-1 truncate">{f.name}</span>
+                    <span className="text-[10px] text-muted-foreground tabular-nums shrink-0">{(f.size / 1024 / 1024).toFixed(1)} MB</span>
+                    <button type="button" onClick={() => setResolutionFiles(prev => prev.filter((_, j) => j !== i))} className="text-muted-foreground hover:text-destructive shrink-0"><X className="h-3.5 w-3.5" /></button>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         </div>
         <div className="flex justify-end gap-3 px-6 py-4 border-t border-border shrink-0">
@@ -1332,19 +1757,18 @@ export function TicketDetailPage() {
               <div className="grid grid-cols-[1fr_120px_40px] gap-2 text-[11px] text-muted-foreground mb-1">
                 <span>Recipient</span><span>Stage</span><span />
               </div>
-              {approvalRecipients.map(item => (
+              {approvalRecipients.map((item, idx) => (
                 <div key={item.uid} className="grid grid-cols-[1fr_120px_40px] gap-2 items-center">
-                  <select value={item.email} onChange={e => updateRecipient(item.uid, 'email', e.target.value)}
-                    className="flex h-9 w-full rounded-lg border border-input bg-card px-3 py-1.5 text-[12px] focus:outline-none focus:border-gold focus:ring-2 focus:ring-gold/20 text-foreground">
-                    <option value="">Select recipient...</option>
-                    {(usersLoading ? [] : allUsers)
+                  <SearchableSelect
+                    value={item.email}
+                    onChange={(v) => updateRecipient(item.uid, 'email', v)}
+                    placeholder={usersLoading ? 'Loading users...' : 'Search name or email...'}
+                    options={(usersLoading ? [] : allUsers)
                       .filter(u => u.email === item.email || !approvalRecipients.some(r => r.uid !== item.uid && r.email === u.email))
-                      .map(u => <option key={u.email} value={u.email}>{u.name} ({u.email})</option>)}
-                  </select>
-                  <select value={item.sequence} onChange={e => updateRecipient(item.uid, 'sequence', Number(e.target.value))}
-                    className="flex h-9 w-full rounded-lg border border-input bg-card px-2 py-1.5 text-[12px] focus:outline-none focus:border-gold focus:ring-2 focus:ring-gold/20 text-foreground">
-                    {[1,2,3,4,5,6,7,8,9,10].map(n => <option key={n} value={n}>Stage {n}</option>)}
-                  </select>
+                      .map(u => ({ value: u.email, label: `${u.name} (${u.email})`, keywords: u.email }))}
+                  />
+                  {/* Stage is auto-set by the order recipients are added (1st = Stage 1). */}
+                  <div className="h-9 flex items-center px-3 text-[12px] text-foreground rounded-lg border border-input bg-muted/40">Stage {idx + 1}</div>
                   <button onClick={() => removeRecipient(item.uid)}
                     className={cn('h-9 w-9 flex items-center justify-center rounded-lg transition-colors cursor-pointer',
                       approvalRecipients.length <= 1 ? 'text-muted-foreground/30' : 'text-muted-foreground hover:text-destructive hover:bg-destructive/10')}
@@ -1353,7 +1777,7 @@ export function TicketDetailPage() {
                   </button>
                 </div>
               ))}
-              <p className="text-[10px] text-muted-foreground mt-2">Stage 1 receives the approval request first. After approval, Stage 2 is notified, and so on.</p>
+              <p className="text-[10px] text-muted-foreground mt-2">Stages are set automatically by the order you add recipients — Stage 1 is asked first; after they approve, Stage 2 is notified, and so on.</p>
             </div>
           </div>
 
@@ -1361,6 +1785,40 @@ export function TicketDetailPage() {
             <label className="text-[12px] font-medium text-foreground mb-1.5 block">Email Message</label>
             <Textarea value={approvalEmailBody} onChange={e => setApprovalEmailBody(e.target.value)} rows={5}
               placeholder="Enter your approval request message here..." />
+          </div>
+
+          {/* Attachments — selected ticket files are shipped with the approval email. */}
+          <div>
+            <label className="text-[12px] font-medium text-foreground mb-1.5 block flex items-center gap-1.5">
+              <Paperclip className="h-3.5 w-3.5" /> Attachments
+            </label>
+            {attachments.length === 0 ? (
+              <p className="text-[11px] text-muted-foreground italic">No attachments on this ticket.</p>
+            ) : (
+              <>
+                <div className="flex items-center justify-between mb-1.5">
+                  <span className="text-[10px] text-muted-foreground">{approvalAttachmentPaths.length} of {attachments.length} selected · included with the approval email</span>
+                  <button type="button" className="text-[10px] text-primary hover:underline cursor-pointer"
+                    onClick={() => setApprovalAttachmentPaths(approvalAttachmentPaths.length === attachments.length ? [] : attachments.map(a => a.attachmentPath))}>
+                    {approvalAttachmentPaths.length === attachments.length ? 'Deselect all' : 'Select all'}
+                  </button>
+                </div>
+                <div className="space-y-1 max-h-40 overflow-auto rounded-lg border border-border p-1.5">
+                  {attachments.map((a, i) => {
+                    const checked = approvalAttachmentPaths.includes(a.attachmentPath)
+                    return (
+                      <label key={`${a.attachmentPath}-${i}`} className="flex items-center gap-2 px-2 py-1.5 rounded-md hover:bg-accent/10 cursor-pointer">
+                        <input type="checkbox" checked={checked} className="accent-primary"
+                          onChange={() => setApprovalAttachmentPaths(checked ? approvalAttachmentPaths.filter(p => p !== a.attachmentPath) : [...approvalAttachmentPaths, a.attachmentPath])} />
+                        <Paperclip className="h-3 w-3 text-muted-foreground shrink-0" />
+                        <span className="text-[12px] text-foreground truncate flex-1">{a.attachmentName}</span>
+                        {a.attachmentSize && <span className="text-[10px] text-muted-foreground shrink-0">{a.attachmentSize}</span>}
+                      </label>
+                    )
+                  })}
+                </div>
+              </>
+            )}
           </div>
 
           <div className="p-3 rounded-lg bg-amber-50 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-800/50 text-[11px] text-amber-700 dark:text-amber-400">
@@ -1414,21 +1872,30 @@ export function TicketDetailPage() {
                 <table className="w-full text-[12px]">
                   <thead>
                     <tr className="border-b border-border">
-                      <th className="text-left py-2 px-3 text-muted-foreground font-medium">Field Name</th>
-                      <th className="text-left py-2 px-3 text-muted-foreground font-medium">Old Value</th>
-                      <th className="text-left py-2 px-3 text-muted-foreground font-medium">New Value</th>
-                      <th className="text-left py-2 px-3 text-muted-foreground font-medium">Updated By</th>
-                      <th className="text-left py-2 px-3 text-muted-foreground font-medium">Updated On</th>
+                      <th className="text-left py-2 px-3 text-muted-foreground font-medium">Timestamp</th>
+                      <th className="text-left py-2 px-3 text-muted-foreground font-medium">Action</th>
+                      <th className="text-left py-2 px-3 text-muted-foreground font-medium">By</th>
+                      <th className="text-left py-2 px-3 text-muted-foreground font-medium">Role</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {history.slice((histPage - 1) * PAGE_SIZE, histPage * PAGE_SIZE).map(h => (
+                    {[...history]
+                      .sort((a, b) => {
+                        // "Created" is the genesis event — always oldest (bottom).
+                        const ca = (a.fieldName || '').toLowerCase() === 'created'
+                        const cb = (b.fieldName || '').toLowerCase() === 'created'
+                        if (ca !== cb) return ca ? 1 : -1
+                        return new Date(b.changedDateTime).getTime() - new Date(a.changedDateTime).getTime()
+                      })
+                      .slice((histPage - 1) * PAGE_SIZE, histPage * PAGE_SIZE).map(h => (
                       <tr key={h.id} className="border-b border-border/50 hover:bg-muted/30">
-                        <td className="py-2 px-3 font-medium text-foreground">{h.fieldName}</td>
-                        <td className="py-2 px-3 text-muted-foreground">{h.oldValue || '-'}</td>
-                        <td className="py-2 px-3 text-foreground font-medium">{h.newValue || '-'}</td>
-                        <td className="py-2 px-3 text-foreground">{h.changedByUserName || h.changedByUserId || '-'}</td>
-                        <td className="py-2 px-3 text-muted-foreground">{formatDate(h.changedDateTime)}</td>
+                        <td className="py-2 px-3 text-muted-foreground whitespace-nowrap">{formatDate(h.changedDateTime)}</td>
+                        <td className="py-2 px-3 text-foreground font-medium">{h.action || h.fieldName}</td>
+                        <td className="py-2 px-3 text-foreground">
+                          <div>{h.changedByUserName || h.changedByUserId || '-'}</div>
+                          {h.changedByEmail && <div className="text-[11px] text-muted-foreground">{h.changedByEmail}</div>}
+                        </td>
+                        <td className="py-2 px-3 text-muted-foreground">{h.changedByRole || '-'}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -1533,6 +2000,13 @@ export function TicketDetailPage() {
                 <p className="text-[11px] text-muted-foreground">{selectedConv.senderEmail || selectedConv.receivedEmailId || ''}</p>
               </div>
             </div>
+            {/* Recipients (To / Cc) */}
+            {(selectedConv.convTo || selectedConv.convCc) && (
+              <div className="px-6 py-2.5 border-b border-border text-[11.5px] text-muted-foreground space-y-0.5">
+                {selectedConv.convTo && <div><span className="font-medium text-foreground/70">To:</span> {selectedConv.convTo}</div>}
+                {selectedConv.convCc && <div><span className="font-medium text-foreground/70">Cc:</span> {selectedConv.convCc}</div>}
+              </div>
+            )}
             {/* Body */}
             <div className="px-6 py-5 text-[13px] leading-relaxed text-foreground/80 min-h-[150px] max-h-[400px] overflow-auto prose prose-sm max-w-none dark:prose-invert"
               dangerouslySetInnerHTML={{ __html: sanitize(selectedConv.convBody || '') }} />
@@ -1569,7 +2043,7 @@ export function TicketDetailPage() {
             {/* Footer */}
             <div className="flex items-center justify-between px-6 py-4 border-t border-border shrink-0">
               <div>
-                {selectedConv.isIncoming && (
+                {selectedConv.isIncoming && canSendEmail && (
                   <Button size="sm" onClick={openReplyModal}><Send className="h-3.5 w-3.5 mr-1.5" /> Reply</Button>
                 )}
               </div>
@@ -1582,43 +2056,20 @@ export function TicketDetailPage() {
       </Modal>
 
       {/* 9. Reply Compose Modal */}
-      <Modal open={showReplyModal} onClose={() => setShowReplyModal(false)} width="max-w-2xl">
-        <ModalHeader title="Reply to Email" subtitle={`Ticket #${ticket.workOrderId}`} onClose={() => setShowReplyModal(false)} />
-        <div className="p-6 space-y-4 overflow-y-auto max-h-[60vh]">
-          <div className="grid grid-cols-2 gap-4">
-            <div>
-              <label className="text-[12px] font-medium text-foreground mb-1.5 block">To *</label>
-              <Input value={replyTo} onChange={e => setReplyTo(e.target.value)} placeholder="recipient@example.com" />
-            </div>
-            <div>
-              <label className="text-[12px] font-medium text-foreground mb-1.5 block">CC</label>
-              <Input value={replyCc} onChange={e => setReplyCc(e.target.value)} placeholder="cc@example.com" />
-            </div>
-          </div>
-          <div>
-            <label className="text-[12px] font-medium text-foreground mb-1.5 block">Subject *</label>
-            <Input value={replySubject} onChange={e => setReplySubject(e.target.value)} placeholder="Email subject" />
-          </div>
-          <div>
-            <label className="text-[12px] font-medium text-foreground mb-1.5 block">Body *</label>
-            <Textarea value={replyBody} onChange={e => setReplyBody(e.target.value)} rows={8} placeholder="Type your reply here..." />
-          </div>
-          <div>
-            <label className="text-[12px] font-medium text-foreground mb-1.5 block">Attachments</label>
-            <input type="file" multiple onChange={e => setReplyFiles(Array.from(e.target.files || []))}
-              className="text-[12px] text-foreground file:mr-3 file:rounded-md file:border file:border-border file:bg-muted file:px-3 file:py-1.5 file:text-[11px] file:font-medium file:text-foreground file:cursor-pointer" />
-            {replyFiles.length > 0 && (
-              <p className="text-[11px] text-muted-foreground mt-1">{replyFiles.length} file(s) selected</p>
-            )}
-          </div>
-        </div>
-        <div className="flex justify-end gap-3 px-6 py-4 border-t border-border shrink-0">
-          <Button variant="outline" onClick={() => setShowReplyModal(false)}>Cancel</Button>
-          <Button onClick={handleReplySubmit} disabled={replySubmitting}>
-            {replySubmitting ? <Loader2 className="h-3.5 w-3.5 animate-spin mr-1" /> : <Send className="h-3.5 w-3.5 mr-1" />} Send Reply
-          </Button>
-        </div>
-      </Modal>
+      {showReplyModal && (
+        <ConversationReplyModal
+          workOrderId={ticket.workOrderId}
+          mode={composeMode}
+          subtitle={`Ticket ${formatTicketId(ticket.workOrderId)}`}
+          defaultTo={replyTo}
+          defaultSubject={replySubject}
+          lockSubject
+          requesterEmail={requesterViewOnly() ? undefined : ticket.requesterEmail}
+          lockedCc={requesterViewOnly() && ticket.technicianEmail ? [ticket.technicianEmail] : undefined}
+          onSent={loadConversations}
+          onClose={() => setShowReplyModal(false)}
+        />
+      )}
     </div>
   )
 }

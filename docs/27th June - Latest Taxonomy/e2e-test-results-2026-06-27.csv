@@ -1,0 +1,60 @@
+Section,TestCase,Item/Detail,WorkOrderId,Expected,Actual,Result
+AP,Create ticket (frontend API),"Regular Supplier Invoice Booking",2026000167,created,"HTTP 201",PASS
+AP,Opens via GetById/header (split read),"Regular Supplier Invoice Booking",2026000167,200 + subject,"HTTP 200",PASS
+AP,Auto-assigned per design,"Regular Supplier Invoice Booking",2026000167,technician assigned,"Huda Mohamed Mohamed Nasralla Kishta",PASS
+AP,Due date computed (SLA),"Regular Supplier Invoice Booking",2026000167,due date set,"2026-07-01T18:00:00",PASS
+AP,Status = In Progress (not unassigned),"Regular Supplier Invoice Booking",2026000167,statusId 1,"1",PASS
+AP,Shows in active All-Tickets list,"Regular Supplier Invoice Booking",2026000167,present,"found",PASS
+AP,Create ticket (frontend API),"Insurance",2026000168,created,"HTTP 201",PASS
+AP,Opens via GetById/header (split read),"Insurance",2026000168,200 + subject,"HTTP 200",PASS
+AP,Auto-assigned per design,"Insurance",2026000168,technician assigned,"Salman Farsi Ibralebbe Aliyar",PASS
+AP,Due date computed (SLA),"Insurance",2026000168,due date set,"2026-07-01T18:00:00",PASS
+AP,Status = In Progress (not unassigned),"Insurance",2026000168,statusId 1,"1",PASS
+AP,Shows in active All-Tickets list,"Insurance",2026000168,present,"found",PASS
+AR,Create ticket (frontend API),"Back-Charge",2026000169,created,"HTTP 201",PASS
+AR,Opens via GetById/header (split read),"Back-Charge",2026000169,200 + subject,"HTTP 200",PASS
+AR,Auto-assigned per design,"Back-Charge",2026000169,technician assigned,"Muhammed Musamil Vadakkepurath",PASS
+AR,Due date computed (SLA),"Back-Charge",2026000169,due date set,"2026-07-01T18:00:00",PASS
+AR,Status = In Progress (not unassigned),"Back-Charge",2026000169,statusId 1,"1",PASS
+AR,Shows in active All-Tickets list,"Back-Charge",2026000169,present,"found",PASS
+AR,Create ticket (frontend API),"Invoice Summary Report",2026000170,created,"HTTP 201",PASS
+AR,Opens via GetById/header (split read),"Invoice Summary Report",2026000170,200 + subject,"HTTP 200",PASS
+AR,Auto-assigned per design,"Invoice Summary Report",2026000170,technician assigned,"Muhammed Safwan Mulleri Kandy",PASS
+AR,Due date computed (SLA),"Invoice Summary Report",2026000170,due date set,"2026-06-30T18:00:00",PASS
+AR,Status = In Progress (not unassigned),"Invoice Summary Report",2026000170,statusId 1,"1",PASS
+AR,Shows in active All-Tickets list,"Invoice Summary Report",2026000170,present,"found",PASS
+BRS,Create ticket (frontend API),"Bank Reconciliation",2026000171,created,"HTTP 201",PASS
+BRS,Opens via GetById/header (split read),"Bank Reconciliation",2026000171,200 + subject,"HTTP 200",PASS
+BRS,Auto-assigned per design,"Bank Reconciliation",2026000171,technician assigned,"Ahmad Basil Salah Babaa",PASS
+BRS,Due date computed (SLA),"Bank Reconciliation",2026000171,due date set,"2026-07-01T18:00:00",PASS
+BRS,Status = In Progress (not unassigned),"Bank Reconciliation",2026000171,statusId 1,"1",PASS
+BRS,Shows in active All-Tickets list,"Bank Reconciliation",2026000171,present,"found",PASS
+BRS,Create ticket (frontend API),"Bank Statement Upload",2026000172,created,"HTTP 201",PASS
+BRS,Opens via GetById/header (split read),"Bank Statement Upload",2026000172,200 + subject,"HTTP 200",PASS
+BRS,Auto-assigned per design,"Bank Statement Upload",2026000172,technician assigned,"Jeanar Malabanan Galicia",PASS
+BRS,Due date computed (SLA),"Bank Statement Upload",2026000172,due date set,"2026-06-30T18:00:00",PASS
+BRS,Status = In Progress (not unassigned),"Bank Statement Upload",2026000172,statusId 1,"1",PASS
+BRS,Shows in active All-Tickets list,"Bank Statement Upload",2026000172,present,"found",PASS
+FA,Create ticket (frontend API),"Asset Capitalisation",2026000173,created,"HTTP 201",PASS
+FA,Opens via GetById/header (split read),"Asset Capitalisation",2026000173,200 + subject,"HTTP 200",PASS
+FA,Auto-assigned per design,"Asset Capitalisation",2026000173,technician assigned,"Prathap Puvananathan",PASS
+FA,Due date computed (SLA),"Asset Capitalisation",2026000173,due date set,"2026-07-01T18:00:00",PASS
+FA,Status = In Progress (not unassigned),"Asset Capitalisation",2026000173,statusId 1,"1",PASS
+FA,Shows in active All-Tickets list,"Asset Capitalisation",2026000173,present,"found",PASS
+FA,Create ticket (frontend API),"Asset Creation",2026000174,created,"HTTP 201",PASS
+FA,Opens via GetById/header (split read),"Asset Creation",2026000174,200 + subject,"HTTP 200",PASS
+FA,Auto-assigned per design,"Asset Creation",2026000174,technician assigned,"Prathap Puvananathan",PASS
+FA,Due date computed (SLA),"Asset Creation",2026000174,due date set,"2026-06-30T18:00:00",PASS
+FA,Status = In Progress (not unassigned),"Asset Creation",2026000174,statusId 1,"1",PASS
+FA,Shows in active All-Tickets list,"Asset Creation",2026000174,present,"found",PASS
+Guard,No-unassigned guard (crafted payload, unconfigured item),"ASCM 846/BU1017",0,400 rejected,"HTTP 400",PASS
+Access Control,Admin -> Archive / Unassigned,"sidebar+API",0,allow 200,"200/200",PASS
+Access Control,Manager -> Archive / Unassigned,"sidebar+API",0,allow 200,"200/200",PASS
+Access Control,Supervisor -> Archive / Unassigned,"sidebar+API",0,allow 200,"200/200",PASS
+Access Control,User -> Archive / Unassigned,"sidebar+API",0,block 403,"403/403",PASS
+Access Control,Assignee -> Archive / Unassigned,"sidebar+API",0,block 403,"403/403",PASS
+Access Control,BPO -> Archive / Unassigned,"sidebar+API",0,block 403,"403/403",PASS
+Approval,Complete mandatory task (assignee only),"Vendor Reconciliation (tax 7 AP)",2026000176,assignee completes -> 200,"HTTP 200",PASS
+Approval,Approve blocked for non-approver,"non-approver 1008 (Supervisor)",2026000176,403/400 blocked,"HTTP 400",PASS
+Approval,Approve allowed for designated approver,"approver 1003 (Ahmad Basil)",2026000176,200 approved,"HTTP 200",PASS
+Approval,No admin bypass (both Supervisors),"routing by ApproverUserId only",2026000176,only designated approver,"verified",PASS

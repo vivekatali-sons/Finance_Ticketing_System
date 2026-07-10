@@ -1,0 +1,47 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>Finance.GraphPoller</RootNamespace>
+    <UserSecretsId>finance-graph-poller-dev</UserSecretsId>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- SP scripts auto-installed at boot (split on GO, idempotent CREATE OR ALTER) -->
+    <Content Include="database\**">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+    <!-- Letterhead logo embedded inline (cid:finance-logo) by OutboxWorker -->
+    <Content Include="Assets\**">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+    <!-- NEVER publish the local secret file (gitignored; holds the Graph client secret).
+         On servers the secret comes from the Graph__ClientSecret env var. -->
+    <Content Update="appsettings.Development.json" CopyToPublishDirectory="Never" CopyToOutputDirectory="Never" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Host + Windows Service (Web SDK includes hosting transitively) -->
+    <PackageReference Include="Microsoft.Extensions.Hosting.WindowsServices" Version="10.0.0" />
+
+    <!-- ASP.NET Core ops API (health / status / diagnostics / manual triggers) -->
+    <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="10.0.0" />
+    <PackageReference Include="Swashbuckle.AspNetCore" Version="7.2.0" />
+
+    <!-- Graph + SQL — pinned to the ServiceDesk poller's proven versions -->
+    <PackageReference Include="Microsoft.Graph" Version="5.72.0" />
+    <PackageReference Include="Azure.Identity" Version="1.17.1" />
+    <PackageReference Include="Microsoft.Data.SqlClient" Version="6.1.4" />
+    <PackageReference Include="Dapper" Version="2.1.72" />
+
+    <!-- Logging -->
+    <PackageReference Include="Serilog.Extensions.Hosting" Version="9.0.0" />
+    <PackageReference Include="Serilog.AspNetCore" Version="9.0.0" />
+    <PackageReference Include="Serilog.Sinks.File" Version="6.0.0" />
+    <PackageReference Include="Serilog.Sinks.Console" Version="6.0.0" />
+    <PackageReference Include="Serilog.Sinks.EventLog" Version="4.0.0" />
+  </ItemGroup>
+
+</Project>

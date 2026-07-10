@@ -39,6 +39,28 @@ public class ApprovalRepository : BaseRepository, IApprovalRepository
         );
     }
 
+    public async Task<IEnumerable<TicketingSystem.API.Models.DTOs.PendingTicketApproval>> ListPendingForUserAsync(long userId, bool scopeAll = false)
+    {
+        return await QueryAsync<TicketingSystem.API.Models.DTOs.PendingTicketApproval>(
+            "usp_Approval_ListPendingForUser", new { UserId = userId, ScopeAll = scopeAll });
+    }
+
+    public async Task ReassignApproverAsync(long approvalId, int newApproverUserId, long? modifiedBy, string? reason)
+        => await ExecuteAsync("usp_Approval_ReassignApprover",
+            new { ApprovalId = approvalId, NewApproverUserId = newApproverUserId, ModifiedBy = modifiedBy, Reason = reason });
+
+    public async Task OnSendForApprovalAsync(long workOrderId, long? createdByUserId, string? approverName)
+    {
+        await ExecuteAsync("usp_Approval_OnSendForApproval",
+            new { WorkOrderId = workOrderId, CreatedByUserId = createdByUserId, ApproverName = approverName });
+    }
+
+    public async Task ResumeAfterApprovalAsync(long workOrderId, long? modifiedBy)
+    {
+        await ExecuteAsync("usp_Approval_ResumeAfterApproval",
+            new { WorkOrderId = workOrderId, ModifiedBy = modifiedBy });
+    }
+
     public async Task<ApprovalUpdateResult?> UpdateStatusAsync(long approvalId, string status, string? comments)
     {
         return await QueryFirstOrDefaultAsync<ApprovalUpdateResult>(

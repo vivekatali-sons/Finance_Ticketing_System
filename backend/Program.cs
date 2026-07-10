@@ -8,9 +8,24 @@ using TicketingSystem.API.Services.Interfaces;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi;
+using Microsoft.AspNetCore.ResponseCompression;
+using System.IO.Compression;
 
 var builder = WebApplication.CreateBuilder(args);
 var config = builder.Configuration;
+
+// Allow large attachment uploads (300 MB). Covers Kestrel (dotnet run), IIS
+// in-process hosting (prod), and multipart form parsing. The IIS web.config also
+// raises maxAllowedContentLength to match.
+const long MaxUploadBytes = 300L * 1024 * 1024; // 300 MB
+builder.WebHost.ConfigureKestrel(o => o.Limits.MaxRequestBodySize = MaxUploadBytes);
+builder.Services.Configure<Microsoft.AspNetCore.Builder.IISServerOptions>(o => o.MaxRequestBodySize = MaxUploadBytes);
+builder.Services.Configure<Microsoft.AspNetCore.Http.Features.FormOptions>(o =>
+{
+    o.MultipartBodyLengthLimit = MaxUploadBytes;
+    o.ValueLengthLimit = int.MaxValue;
+    o.MultipartHeadersLengthLimit = int.MaxValue;
+});
 
 // ── Ensure logs directory exists (IIS stdout logs write here) ──
 var logsDir = Path.Combine(AppContext.BaseDirectory, "logs");
@@ -82,6 +97,18 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
 
 builder.Services.AddAuthorization();
 
+// Compress API responses (the big win: a 2.3 MB HTML email body gzips to ~150-250 KB).
+// application/json is not a default compressed type, so add it explicitly.
+builder.Services.AddResponseCompression(o =>
+{
+    o.EnableForHttps = true;
+    o.Providers.Add<BrotliCompressionProvider>();
+    o.Providers.Add<GzipCompressionProvider>();
+    o.MimeTypes = ResponseCompressionDefaults.MimeTypes.Concat(new[] { "application/json" });
+});
+builder.Services.Configure<BrotliCompressionProviderOptions>(o => o.Level = CompressionLevel.Fastest);
+builder.Services.Configure<GzipCompressionProviderOptions>(o => o.Level = CompressionLevel.Fastest);
+
 // ── EDP/Intranet connection for token-based SSO (separate DB from TicketingSystem) ──
 var edpConnectionString = config.GetConnectionString("EDPConnection")
     ?? throw new InvalidOperationException("Missing 'ConnectionStrings:EDPConnection' in appsettings.json (required for EDP SSO).");
@@ -92,12 +119,16 @@ builder.Services.AddScoped<IConversationRepository, ConversationRepository>();
 builder.Services.AddScoped<ISLARepository, SLARepository>();
 builder.Services.AddScoped<IFinanceSLARepository, FinanceSLARepository>();
 builder.Services.AddScoped<IFinanceAssignmentRepository, FinanceAssignmentRepository>();
+builder.Services.AddScoped<IFinanceConfigRepository, FinanceConfigRepository>();
 builder.Services.AddScoped<IFinanceTaskRepository, FinanceTaskRepository>();
 builder.Services.AddScoped<IHolidayRepository, HolidayRepository>();
 builder.Services.AddScoped<ILookupRepository, LookupRepository>();
 builder.Services.AddScoped<IUserRepository, UserRepository>();
 builder.Services.AddScoped<IApprovalRepository, ApprovalRepository>();
+builder.Services.AddScoped<IWhitelistedDomainRepository, WhitelistedDomainRepository>();
+builder.Services.AddScoped<IEmailIntakeRepository, EmailIntakeRepository>();
 builder.Services.AddScoped<IEmailRepository, EmailRepository>();
+builder.Services.AddScoped<IEmailTemplateRepository, EmailTemplateRepository>();
 builder.Services.AddScoped<IRoleRepository, RoleRepository>();
 builder.Services.AddScoped<IPermissionRepository, PermissionRepository>();
 builder.Services.AddScoped<IAuthRepository>(_ => new AuthRepository(edpConnectionString));
@@ -114,6 +145,9 @@ builder.Services.AddScoped<ISLAService, SLAService>();
 builder.Services.AddScoped<IHolidayService, HolidayService>();
 builder.Services.AddScoped<ILookupService, LookupService>();
 builder.Services.AddScoped<IEmailService, EmailService>();
+builder.Services.AddScoped<IEmailTemplateService, EmailTemplateService>();
+builder.Services.AddScoped<AttachmentPathResolver>();
+builder.Services.AddScoped<INotificationService, NotificationService>();
 builder.Services.AddScoped<IApprovalService, ApprovalService>();
 builder.Services.AddScoped<IUserManagementService, UserManagementService>();
 builder.Services.AddScoped<IRoleService, RoleService>();
@@ -150,6 +184,8 @@ builder.Services.AddSwaggerGen(c =>
 });
 
 var app = builder.Build();
+
+app.UseResponseCompression();
 
 // ── Startup info (printed to stdout / IIS stdout log) ──
 app.Logger.LogInformation("Starting Support Ticketing API");

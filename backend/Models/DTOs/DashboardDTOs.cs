@@ -47,12 +47,19 @@ public class TechnicianWorkload
     public int TotalAssigned { get; set; }
     public int OpenTickets { get; set; }
     public int OverdueTickets { get; set; }
+    public int CompletedTickets { get; set; }
     public int ClosedTickets { get; set; }
     public int AvgResolutionHours { get; set; }
     public int AvgTargetHours { get; set; }
     public int AvgActualHours { get; set; }
     public int SlaCompliancePercent { get; set; }
     public int SlaBreachPercent { get; set; }
+    // Tasks assigned to this person (technician->user mapped by email) — tracked
+    // alongside ticket load so the workload view reflects task work too.
+    public int OpenTasks { get; set; }
+    public int OverdueTasks { get; set; }
+    public int CompletedTasks { get; set; }
+    public int TotalTasks { get; set; }
 }
 
 public class MonthlyTrend
@@ -80,4 +87,55 @@ public class DashboardResponse
     public List<TechnicianWorkload> TechnicianWorkload { get; set; } = new();
     public List<MonthlyTrend> MonthlyTrend { get; set; } = new();
     public List<CategorySlaBreakdown> CategorySlaBreakdown { get; set; } = new();
+}
+
+// Full-width "Open Tickets by Business Unit" chart (new-system tickets only).
+public class TicketsByBuDTO
+{
+    public string BusinessUnitName { get; set; } = "";
+    public string? BusinessUnitCode { get; set; }
+    public int Count { get; set; }
+}
+
+// Dynamic status-breakdown donut: every status present (GROUP BY STATUSNAME).
+public class TicketsByStatusDTO
+{
+    public string StatusName { get; set; } = "";
+    public int StatusId { get; set; }
+    public int Count { get; set; }
+}
+
+// Section -> Category grouped breakdown (categories nested under each section).
+public class SectionCategoryDTO
+{
+    public string SectionCode { get; set; } = "";
+    public long SectionId { get; set; }
+    public string CategoryName { get; set; } = "";
+    public int Count { get; set; }
+}
+
+// KPI card drill-down: accurate (new-system) tickets behind a card, paged + bifurcated.
+public class DrilldownSectionDTO
+{
+    public string SectionCode { get; set; } = "";
+    public int Count { get; set; }
+}
+public class DrilldownTicketDTO
+{
+    public long WorkOrderId { get; set; }
+    public string Title { get; set; } = "";
+    public string SectionCode { get; set; } = "";
+    public string BusinessUnit { get; set; } = "";
+    public string StatusName { get; set; } = "";
+    public string Assignee { get; set; } = "";
+    public DateTime? CreatedDate { get; set; }
+    public DateTime? DueDate { get; set; }
+}
+public class DrilldownResponse
+{
+    public List<DrilldownSectionDTO> BySection { get; set; } = new();
+    public int Total { get; set; }
+    public List<DrilldownTicketDTO> Tickets { get; set; } = new();
+    public int Page { get; set; }
+    public int PageSize { get; set; }
 }

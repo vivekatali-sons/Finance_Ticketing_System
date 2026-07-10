@@ -29,6 +29,18 @@ public class DashboardService : IDashboardService
         return await _dashboardRepository.GetSummaryAsync(technicianId, ticketScope, userId, year);
     }
 
+    public Task<IEnumerable<TicketsByBuDTO>> GetTicketsByBusinessUnitAsync()
+        => _dashboardRepository.GetTicketsByBusinessUnitAsync();
+
+    public Task<IEnumerable<TicketsByStatusDTO>> GetTicketsByStatusAsync(int? year)
+        => _dashboardRepository.GetTicketsByStatusAsync(year);
+
+    public Task<IEnumerable<SectionCategoryDTO>> GetSectionCategoryBreakdownAsync(int? year)
+        => _dashboardRepository.GetSectionCategoryBreakdownAsync(year);
+
+    public Task<DrilldownResponse> GetTicketDrilldownAsync(int? year, string? statusIds, bool overdue, int? sectionId, long? businessUnitId, long? technicianId, string? search, int page, int pageSize)
+        => _dashboardRepository.GetTicketDrilldownAsync(year, statusIds, overdue, sectionId, businessUnitId, technicianId, search, page, pageSize);
+
     private long GetCurrentUserId()
     {
         var userIdClaim = _httpContextAccessor.HttpContext?.User?.FindFirst(ClaimTypes.NameIdentifier)?.Value;

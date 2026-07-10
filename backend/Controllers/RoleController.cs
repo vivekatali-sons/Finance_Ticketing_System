@@ -68,7 +68,8 @@ public class RoleController : ControllerBase
         return Ok(ApiResponse<bool>.Ok(result, "Role updated successfully"));
     }
 
-    [HttpDelete("{id}")]
+    // POST (not DELETE): IIS blocks DELETE/PUT/PATCH in this deployment.
+    [HttpPost("{id}/delete")]
     [RequirePermission("roles.manage")]
     public async Task<ActionResult<ApiResponse<bool>>> Delete(int id)
     {

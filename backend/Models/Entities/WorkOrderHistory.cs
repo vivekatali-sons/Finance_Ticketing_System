@@ -91,5 +91,9 @@ public class WorkOrderUpdateHistoryDetail
     public string? NewValue { get; set; }
     public string? ChangedByUserId { get; set; }
     public string? ChangedByUserName { get; set; }
+    public string? ChangedByEmail { get; set; }
+    public string? ChangedByRole { get; set; }
     public DateTime ChangedDateTime { get; set; }
+    // Ready-to-display lifecycle action, formatted server-side (UI just renders).
+    public string? Action { get; set; }
 }

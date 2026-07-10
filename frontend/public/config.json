@@ -1,5 +1,5 @@
 {
-  "apiBaseUrl": "http://localhost:5002/api",
+  "apiBaseUrl": "/api",
   "portalUrl": "https://edp.ali-sons.com/pages/reroute/ticketingsystem",
   "appName": "Ali & Sons Ticketing System"
 }

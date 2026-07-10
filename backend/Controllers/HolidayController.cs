@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using TicketingSystem.API.Middleware;
 using TicketingSystem.API.Models.DTOs;
 using TicketingSystem.API.Services.Interfaces;
@@ -34,7 +35,8 @@ public class HolidayController : ControllerBase
         return Ok(ApiResponse<int>.Ok(holidayId, "Holiday created successfully"));
     }
 
-    [HttpDelete("{id}")]
+    // POST (not DELETE): IIS blocks DELETE/PUT/PATCH in this deployment.
+    [HttpPost("{id}/delete")]
     [RequirePermission("holidays.manage")]
     public async Task<ActionResult<ApiResponse<bool>>> Delete(int id)
     {
@@ -43,7 +45,7 @@ public class HolidayController : ControllerBase
     }
 
     [HttpGet("workinghours")]
-    [RequirePermission("holidays.view")]
+    [RequirePermission("workinghours.view")]
     public async Task<ActionResult<ApiResponse<WorkingHoursDTO>>> GetWorkingHours()
     {
         var result = await _holidayService.GetWorkingHoursAsync();
@@ -51,10 +53,37 @@ public class HolidayController : ControllerBase
     }
 
     [HttpPost("workinghours")]
-    [RequirePermission("holidays.manage")]
+    [RequirePermission("workinghours.manage")]
     public async Task<ActionResult<ApiResponse<bool>>> UpdateWorkingHours([FromBody] WorkingHoursDTO request)
     {
         var result = await _holidayService.UpdateWorkingHoursAsync(request);
         return Ok(ApiResponse<bool>.Ok(result, "Working hours updated successfully"));
+    }
+
+    // ── Technician leaves (date ranges) — drive the BRS/FA primary→backup fallback ──
+    [HttpGet("technician-leaves")]
+    [RequirePermission("holidays.view")]
+    public async Task<ActionResult<ApiResponse<IEnumerable<TechnicianLeaveDTO>>>> GetTechnicianLeaves()
+    {
+        var result = await _holidayService.GetTechnicianLeavesAsync();
+        return Ok(ApiResponse<IEnumerable<TechnicianLeaveDTO>>.Ok(result));
+    }
+
+    [HttpPost("technician-leaves")]
+    [RequirePermission("holidays.manage")]
+    public async Task<ActionResult<ApiResponse<int>>> CreateTechnicianLeave([FromBody] CreateTechnicianLeaveRequest request)
+    {
+        long? createdBy = long.TryParse(User.FindFirst(ClaimTypes.NameIdentifier)?.Value, out var uid) ? uid : null;
+        var leaveId = await _holidayService.CreateTechnicianLeaveAsync(request, createdBy);
+        return Ok(ApiResponse<int>.Ok(leaveId, "Leave added"));
+    }
+
+    // POST (not DELETE): IIS blocks DELETE/PUT/PATCH in this deployment.
+    [HttpPost("technician-leaves/{id}/delete")]
+    [RequirePermission("holidays.manage")]
+    public async Task<ActionResult<ApiResponse<bool>>> DeleteTechnicianLeave(int id)
+    {
+        var result = await _holidayService.DeleteTechnicianLeaveAsync(id);
+        return Ok(ApiResponse<bool>.Ok(result, "Leave removed"));
     }
 }

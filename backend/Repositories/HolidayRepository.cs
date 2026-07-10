@@ -51,6 +51,31 @@ public class HolidayRepository : BaseRepository, IHolidayRepository
         return rowsAffected > 0;
     }
 
+    public async Task<IEnumerable<TechnicianLeaveDTO>> GetTechnicianLeavesAsync()
+    {
+        return await QueryAsync<TechnicianLeaveDTO>("usp_TechnicianLeave_List");
+    }
+
+    public async Task<int> CreateTechnicianLeaveAsync(CreateTechnicianLeaveRequest request, long? createdBy)
+    {
+        using var connection = CreateConnection();
+        var parameters = new DynamicParameters();
+        parameters.Add("@UserId", request.UserId);
+        parameters.Add("@FromDate", request.FromDate.Date);
+        parameters.Add("@ToDate", request.ToDate.Date);
+        parameters.Add("@Reason", request.Reason);
+        parameters.Add("@CreatedBy", createdBy);
+        parameters.Add("@NewLeaveId", dbType: DbType.Int32, direction: ParameterDirection.Output);
+        await connection.ExecuteAsync("usp_TechnicianLeave_Create", parameters, commandType: CommandType.StoredProcedure);
+        return parameters.Get<int>("@NewLeaveId");
+    }
+
+    public async Task<bool> DeleteTechnicianLeaveAsync(int leaveId)
+    {
+        var rowsAffected = await ExecuteAsync("usp_TechnicianLeave_Delete", new { LeaveId = leaveId });
+        return rowsAffected > 0;
+    }
+
     public async Task<WorkingHours?> GetWorkingHoursAsync()
     {
         return await QueryFirstOrDefaultAsync<WorkingHours>("usp_WorkingHours_Get");

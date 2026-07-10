@@ -73,7 +73,7 @@ public class UserManagementService : IUserManagementService
         var passwordHash = BCrypt.Net.BCrypt.HashPassword(request.Password);
 
         return await _userRepository.CreateAsync(
-            request.Username, passwordHash, request.Email, request.FullName, request.RoleId);
+            request.Username, passwordHash, request.Email, request.FullName, request.RoleId, request.LineManagerUserId);
     }
 
     public async Task<bool> UpdateAsync(int userId, UpdateUserRequest request)

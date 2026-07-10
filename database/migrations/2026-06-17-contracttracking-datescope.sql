@@ -1,0 +1,57 @@
+-- Reports/contract-tracking was returning ALL 120k work orders unscoped (13s+).
+-- Add server-side date range so the report loads a bounded window.
+-- =============================================
+-- Stored Procedure: usp_ContractTracking_List
+-- Description: Gets contract tracking list with performance metrics
+-- =============================================
+CREATE OR ALTER PROCEDURE [dbo].[usp_ContractTracking_List]
+    @TechnicianId BIGINT = NULL,
+    @ContractStatus NVARCHAR(50) = NULL,
+    @SearchTerm NVARCHAR(200) = NULL,
+    @CreatedDateFrom DATETIME = NULL,
+    @CreatedDateTo DATETIME = NULL
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    SELECT
+        w.WORKORDERID AS WorkOrderId,
+        w.TITLE AS Title,
+        ISNULL(r.Full_Name, '') AS RequesterName,
+        w.CREATEDTIME AS CreatedDate,
+        w.DUEBYTIME AS DueDate,
+        s.STATUSNAME AS TicketStatus,
+        ISNULL(p.PRIORITYNAME, '') AS Priority,
+        ISNULL(c.CATEGORYNAME, '') AS Category,
+        ISNULL(t.TECHNICIAN_NAME, '') AS TechnicianName,
+        w.TECHNICIANID AS TechnicianId,
+        (SELECT MIN(Created_On) FROM dbo.WO_Conversation WHERE WOID = w.WORKORDERID) AS FirstActionDate,
+        CASE
+            WHEN (SELECT MIN(Created_On) FROM dbo.WO_Conversation WHERE WOID = w.WORKORDERID) IS NOT NULL
+            THEN CAST(DATEDIFF(HOUR, w.CREATEDTIME, (SELECT MIN(Created_On) FROM dbo.WO_Conversation WHERE WOID = w.WORKORDERID)) AS FLOAT) / 24.0
+            ELSE NULL
+        END AS ResponseTimeDays,
+        (SELECT MAX(Created_On) FROM dbo.WO_Conversation WHERE WOID = w.WORKORDERID) AS LastActionDate,
+        w.COMPLETEDTIME AS DateClosed,
+        CASE
+            WHEN w.COMPLETEDTIME IS NOT NULL
+            THEN CAST(DATEDIFF(HOUR, w.CREATEDTIME, w.COMPLETEDTIME) AS FLOAT) / 24.0
+            ELSE NULL
+        END AS ResolutionTimeDays,
+        w.RESOLUTION AS InternalNotes,
+        CAST(NULL AS NVARCHAR(MAX)) AS ReviewComments,
+        CASE WHEN w.DUEBYTIME IS NOT NULL AND w.DUEBYTIME < GETDATE() AND s.ISPENDING = 1 THEN 1 ELSE 0 END AS IsOverdue
+    FROM dbo.WorkOrder w
+    INNER JOIN dbo.StatusDefinition s ON w.STATUSID = s.STATUSID
+    LEFT JOIN dbo.Requester r ON w.REQUESTERID = r.RequesterId
+    LEFT JOIN dbo.PriorityDefinition p ON w.PRIORITYID = p.PRIORITYID
+    LEFT JOIN dbo.CategoryDefinition c ON w.CATEGORYID = c.CATEGORYID
+    LEFT JOIN dbo.Technicians t ON w.TECHNICIANID = t.TECHNICIANID
+    WHERE (@TechnicianId IS NULL OR w.TECHNICIANID = @TechnicianId)
+      AND (@ContractStatus IS NULL OR s.STATUSNAME = @ContractStatus)
+      AND (@SearchTerm IS NULL OR w.TITLE LIKE '%' + @SearchTerm + '%' OR TRY_CAST(@SearchTerm AS BIGINT) = w.WORKORDERID)
+      AND (@CreatedDateFrom IS NULL OR w.CREATEDTIME >= @CreatedDateFrom)
+      AND (@CreatedDateTo IS NULL OR w.CREATEDTIME < DATEADD(DAY,1,@CreatedDateTo))
+    ORDER BY w.CREATEDTIME DESC;
+END
+GO

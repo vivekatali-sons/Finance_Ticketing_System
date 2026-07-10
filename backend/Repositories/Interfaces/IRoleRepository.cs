@@ -11,4 +11,7 @@ public interface IRoleRepository
     Task<int> CreateAsync(CreateRoleRequest request);
     Task<bool> UpdateAsync(int roleId, UpdateRoleRequest request);
     Task<bool> DeleteAsync(int roleId);
+    Task<IEnumerable<long>> GetBusinessUnitIdsAsync(int roleId);
+    Task SaveBusinessUnitIdsAsync(int roleId, string? businessUnitIdsCsv);
+    Task<IEnumerable<(int RoleId, long BusinessUnitId)>> GetAllBusinessUnitMapAsync();
 }

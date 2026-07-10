@@ -1,4 +1,5 @@
 using TicketingSystem.API.Models.DTOs;
+using TicketingSystem.API.Middleware;
 using TicketingSystem.API.Repositories.Interfaces;
 using TicketingSystem.API.Services.Interfaces;
 using System.Security.Claims;
@@ -25,7 +26,7 @@ public class ConversationController : ControllerBase
         ".msg", ".eml"
     };
 
-    private const long MaxFileSize = 25 * 1024 * 1024; // 25 MB
+    private const long MaxFileSize = 300L * 1024 * 1024; // 300 MB
 
     public ConversationController(
         IConversationService conversationService,
@@ -67,14 +68,18 @@ public class ConversationController : ControllerBase
         return Ok(ApiResponse<IEnumerable<AttachmentDTO>>.Ok(result));
     }
 
+    // Compose/reply is gated: a User (no conversations.send_email) cannot send emails
+    // from the app; they reply from their own inbox and the poller maps it back.
     [HttpPost("reply")]
+    [RequirePermission("conversations.send_email")]
     public async Task<ActionResult<ApiResponse<long>>> Reply(
         [FromForm] long workOrderId,
         [FromForm] string to,
         [FromForm] string? cc,
         [FromForm] string subject,
         [FromForm] string body,
-        [FromForm] List<IFormFile>? attachments)
+        [FromForm] List<IFormFile>? attachments,
+        [FromForm] long? taskId = null)
     {
         try
         {
@@ -91,7 +96,7 @@ public class ConversationController : ControllerBase
                 foreach (var file in attachments)
                 {
                     if (file.Length > MaxFileSize)
-                        return BadRequest(ApiResponse<long>.Fail($"File '{file.FileName}' exceeds the maximum size of 25 MB"));
+                        return BadRequest(ApiResponse<long>.Fail($"File '{file.FileName}' exceeds the maximum size of 300 MB"));
 
                     var ext = Path.GetExtension(file.FileName);
                     if (!AllowedExtensions.Contains(ext))
@@ -139,7 +144,8 @@ public class ConversationController : ControllerBase
                 To = to,
                 Cc = cc,
                 Subject = subject,
-                Body = body
+                Body = body,
+                TaskId = taskId
             };
 
             var conversationId = await _conversationService.CreateReplyAsync(request, userId, attachmentFilePaths);

@@ -1,10 +1,14 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { ChevronDown, Search, Check } from 'lucide-react'
 import { cn } from '@/lib/utils'
 
 interface SearchableSelectOption {
   value: string | number
+  // Extra text matched by the type-to-filter search but not displayed (e.g. a
+  // business-unit short code). Lets users find an option by code or by name.
   label: string
+  keywords?: string
 }
 
 interface SearchableSelectProps {
@@ -17,8 +21,11 @@ interface SearchableSelectProps {
 }
 
 // Searchable single-select dropdown. Drop-in replacement for the native <Select>
-// where the caller wants type-to-filter behaviour (used on the New Ticket form
-// for BU / Category / Sub-Category / Item where the option lists can be long).
+// where the caller wants type-to-filter behaviour.
+//
+// The dropdown is rendered in a portal with fixed positioning so it is never
+// clipped by a scrollable/overflow-hidden ancestor (e.g. tables with
+// overflow-x-auto) and flips upward when there isn't room below.
 //
 // onChange returns the raw value as a string so the caller pattern stays
 // `onChange={handleX}` instead of having to unwrap a synthetic event.
@@ -28,30 +35,58 @@ export function SearchableSelect({
   const [open, setOpen] = useState(false)
   const [search, setSearch] = useState('')
   const [activeIdx, setActiveIdx] = useState(0)
+  const [pos, setPos] = useState<{ left: number; width: number; top?: number; bottom?: number }>({ left: 0, width: 0 })
   const ref = useRef<HTMLDivElement>(null)
+  const dropdownRef = useRef<HTMLDivElement>(null)
   const listRef = useRef<HTMLDivElement>(null)
 
   const selected = options.find(o => String(o.value) === String(value))
   const filtered = search.trim()
-    ? options.filter(o => o.label.toLowerCase().includes(search.trim().toLowerCase()))
+    ? options.filter(o => {
+        const q = search.trim().toLowerCase()
+        return o.label.toLowerCase().includes(q) || (o.keywords?.toLowerCase().includes(q) ?? false)
+      })
     : options
 
-  // Close on outside click. Mousedown (not click) so the dropdown closes
-  // before any focus event on another input fires.
+  // Position the portaled dropdown relative to the trigger; flip up if needed.
+  const computePos = () => {
+    const el = ref.current
+    if (!el) return
+    const r = el.getBoundingClientRect()
+    const gap = 4
+    const estHeight = 320
+    const spaceBelow = window.innerHeight - r.bottom
+    const openUp = spaceBelow < estHeight && r.top > spaceBelow
+    setPos(openUp
+      ? { left: r.left, width: r.width, bottom: window.innerHeight - r.top + gap }
+      : { left: r.left, width: r.width, top: r.bottom + gap })
+  }
+
+  useLayoutEffect(() => { if (open) computePos() }, [open])
+
+  // Reposition while open if the page or any scroll container scrolls / resizes.
+  useEffect(() => {
+    if (!open) return
+    const onMove = () => computePos()
+    window.addEventListener('scroll', onMove, true)
+    window.addEventListener('resize', onMove)
+    return () => { window.removeEventListener('scroll', onMove, true); window.removeEventListener('resize', onMove) }
+  }, [open])
+
+  // Close on outside click (checks both the trigger and the portaled dropdown).
   useEffect(() => {
     if (!open) return
     const onDocMouseDown = (e: MouseEvent) => {
-      if (ref.current && !ref.current.contains(e.target as Node)) {
-        setOpen(false)
-        setSearch('')
-      }
+      const t = e.target as Node
+      const inTrigger = ref.current?.contains(t)
+      const inDropdown = dropdownRef.current?.contains(t)
+      if (!inTrigger && !inDropdown) { setOpen(false); setSearch('') }
     }
     document.addEventListener('mousedown', onDocMouseDown)
     return () => document.removeEventListener('mousedown', onDocMouseDown)
   }, [open])
 
-  // Reset active index whenever the filtered list changes so arrow-key
-  // navigation always starts at the top of the visible results.
+  // Reset active index whenever the filtered list changes.
   useEffect(() => { setActiveIdx(0) }, [search, open])
 
   // Keep the active item scrolled into view as the user navigates with keys.
@@ -72,10 +107,10 @@ export function SearchableSelect({
       e.preventDefault(); setOpen(true); return
     }
     if (!open) return
-    if (e.key === 'Escape')      { setOpen(false); setSearch(''); return }
-    if (e.key === 'ArrowDown')   { e.preventDefault(); setActiveIdx(i => Math.min(i + 1, filtered.length - 1)); return }
-    if (e.key === 'ArrowUp')     { e.preventDefault(); setActiveIdx(i => Math.max(i - 1, 0)); return }
-    if (e.key === 'Enter')       { e.preventDefault(); const opt = filtered[activeIdx]; if (opt) pick(opt.value); return }
+    if (e.key === 'Escape')    { setOpen(false); setSearch(''); return }
+    if (e.key === 'ArrowDown') { e.preventDefault(); setActiveIdx(i => Math.min(i + 1, filtered.length - 1)); return }
+    if (e.key === 'ArrowUp')   { e.preventDefault(); setActiveIdx(i => Math.max(i - 1, 0)); return }
+    if (e.key === 'Enter')     { e.preventDefault(); const opt = filtered[activeIdx]; if (opt) pick(opt.value); return }
   }
 
   return (
@@ -95,10 +130,12 @@ export function SearchableSelect({
         <ChevronDown className={cn('h-4 w-4 text-muted-foreground transition-transform shrink-0 ml-2', open && 'rotate-180')} />
       </button>
 
-      {open && (
+      {open && createPortal(
         <div
-          className="absolute z-50 mt-1 w-full rounded-lg border bg-card shadow-lg overflow-hidden"
-          style={{ borderColor: 'var(--color-border)' }}
+          ref={dropdownRef}
+          onKeyDown={handleKeyDown}
+          className="fixed z-[100] rounded-lg border bg-card shadow-xl overflow-hidden"
+          style={{ left: pos.left, width: pos.width, top: pos.top, bottom: pos.bottom, borderColor: 'var(--color-border)' }}
         >
           <div className="flex items-center gap-2 px-3 py-2 border-b" style={{ borderColor: 'var(--color-border)' }}>
             <Search className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
@@ -140,7 +177,8 @@ export function SearchableSelect({
               })
             )}
           </div>
-        </div>
+        </div>,
+        document.body,
       )}
     </div>
   )

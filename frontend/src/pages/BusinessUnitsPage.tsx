@@ -3,7 +3,6 @@ import { Building2, Plus, Edit2, Trash2, Search, X, AlertCircle } from 'lucide-r
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Card } from '@/components/ui/card'
-import { Badge } from '@/components/ui/badge'
 import { Label } from '@/components/ui/label'
 import { cn } from '@/lib/utils'
 import { useDarkMode } from '@/hooks/useDarkMode'
@@ -56,17 +55,9 @@ function Modal({
   )
 }
 
-const BU_GROUPS: { value: string; label: string }[] = [
-  { value: '',  label: 'None' },
-  { value: 'A', label: 'Group A' },
-  { value: 'B', label: 'Group B' },
-  { value: 'C', label: 'Group C' },
-  { value: 'D', label: 'Group D' },
-]
+const emptyForm = { name: '', buCode: '', isActive: true }
 
-const emptyForm = { name: '', buGroup: '', isActive: true }
-
-export function BusinessUnitsPage() {
+export function BusinessUnitsPage({ embedded = false }: { embedded?: boolean }) {
   const isDark = useDarkMode()
   const toast = useToast()
 
@@ -96,19 +87,19 @@ export function BusinessUnitsPage() {
   const filtered = bus.filter(b =>
     !search ||
     b.name.toLowerCase().includes(search.toLowerCase()) ||
-    (b.buGroup || '').toLowerCase().includes(search.toLowerCase())
+    (b.buCode || '').toLowerCase().includes(search.toLowerCase())
   )
   const activeCount = bus.filter(b => b.isActive).length
 
   const openCreate = () => { setForm(emptyForm); setCreateOpen(true) }
   const openEdit = (b: BusinessUnit) => {
-    setForm({ name: b.name, buGroup: b.buGroup || '', isActive: b.isActive })
+    setForm({ name: b.name, buCode: b.buCode || '', isActive: b.isActive })
     setEditing(b)
   }
 
   const saveCreate = async () => {
     try {
-      await businessUnitService.create({ name: form.name.trim(), buGroup: form.buGroup || undefined, isActive: form.isActive })
+      await businessUnitService.create({ name: form.name.trim(), buCode: form.buCode.trim() || undefined, isActive: form.isActive })
       toast.success('Business unit created')
       setCreateOpen(false)
       reload()
@@ -120,7 +111,7 @@ export function BusinessUnitsPage() {
   const saveEdit = async () => {
     if (!editing) return
     try {
-      await businessUnitService.update(editing.id, { name: form.name.trim(), buGroup: form.buGroup || undefined, isActive: form.isActive })
+      await businessUnitService.update(editing.id, { name: form.name.trim(), buCode: form.buCode.trim() || undefined, isActive: form.isActive })
       toast.success('Business unit updated')
       setEditing(null)
       reload()
@@ -151,14 +142,14 @@ export function BusinessUnitsPage() {
     }
   }
 
-  // Form is valid when a non-empty name is provided. BUGroup is optional.
+  // Form is valid when a non-empty name is provided.
   const formValid = form.name.trim().length > 0
 
   return (
     <div className="space-y-5">
       <div className="flex items-center justify-between flex-wrap gap-3">
         <div>
-          <h1 className="text-[22px] font-semibold text-foreground tracking-tight">Business Units</h1>
+          {!embedded && <h1 className="text-[22px] font-semibold text-foreground tracking-tight">Business Units</h1>}
           <p className="text-[13px] text-muted-foreground mt-0.5">
             {bus.length} total &middot; {activeCount} active
           </p>
@@ -189,7 +180,7 @@ export function BusinessUnitsPage() {
           <table className="w-full">
             <thead>
               <tr style={{ borderBottom: `1px solid ${isDark ? 'rgba(255,255,255,0.06)' : '#E2E8F0'}` }}>
-                {['#', 'Business Unit', 'Group', 'Status', ''].map(col => (
+                {['#', 'Code', 'Business Unit', 'Status', ''].map(col => (
                   <th key={col || 'a'} className="text-left py-2.5 px-4 text-[10px] font-semibold uppercase text-muted-foreground tracking-wider first:pl-5">
                     {col}
                   </th>
@@ -208,6 +199,11 @@ export function BusinessUnitsPage() {
                 >
                   <td className="py-3 px-4 pl-5 text-[12px] text-muted-foreground tabular-nums">{i + 1}</td>
                   <td className="py-3 px-4">
+                    {b.buCode
+                      ? <span className="inline-flex items-center rounded-md bg-info/10 px-2 py-0.5 text-[11px] font-semibold tracking-wide text-info tabular-nums">{b.buCode}</span>
+                      : <span className="text-[12px] text-muted-foreground/50">-</span>}
+                  </td>
+                  <td className="py-3 px-4">
                     <div className="flex items-center gap-3">
                       <Building2 className="h-3.5 w-3.5 text-info" />
                       <div>
@@ -215,11 +211,6 @@ export function BusinessUnitsPage() {
                         <p className="text-[10px] text-muted-foreground tabular-nums">ID {b.id}</p>
                       </div>
                     </div>
-                  </td>
-                  <td className="py-3 px-4">
-                    {b.buGroup
-                      ? <Badge variant="info">Group {b.buGroup}</Badge>
-                      : <span className="text-[12px] text-muted-foreground/60">None</span>}
                   </td>
                   <td className="py-3 px-4">
                     <button
@@ -343,26 +334,25 @@ function BusinessUnitForm({
   return (
     <>
       <div>
+        <Label>BU Code</Label>
+        <Input
+          value={form.buCode}
+          onChange={e => setForm(p => ({ ...p, buCode: e.target.value }))}
+          placeholder="e.g. ASH, EAC AUH"
+          maxLength={20}
+        />
+        <p className="text-[11px] text-muted-foreground mt-1">
+          Short code shown on listings and searchable on the New Ticket form.
+        </p>
+      </div>
+      <div>
         <Label required>Business Unit Name</Label>
         <Input
           value={form.name}
           onChange={e => setForm(p => ({ ...p, name: e.target.value }))}
-          placeholder="e.g. Ali and Sons Holding LLC"
+          placeholder="e.g. Ali &amp; Sons Holding LLC"
           maxLength={100}
         />
-      </div>
-      <div>
-        <Label>BU Group</Label>
-        <select
-          value={form.buGroup}
-          onChange={e => setForm(p => ({ ...p, buGroup: e.target.value }))}
-          className="flex h-9 w-full rounded-lg border border-input bg-card px-3 py-1 text-sm transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold/20 focus-visible:border-gold"
-        >
-          {BU_GROUPS.map(g => <option key={g.value} value={g.value}>{g.label}</option>)}
-        </select>
-        <p className="text-[11px] text-muted-foreground mt-1">
-          Used by AP/FA assignment routing once Finance's matrix is loaded.
-        </p>
       </div>
       <div className="flex items-center justify-between rounded-lg border p-3" style={{ background: isDark ? 'rgba(255,255,255,0.02)' : '#fff', borderColor: isDark ? 'rgba(255,255,255,0.08)' : '#E2E8F0' }}>
         <div>

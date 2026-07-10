@@ -11,4 +11,7 @@ public interface IHolidayRepository
     Task<bool> DeleteAsync(int holidayId);
     Task<WorkingHours?> GetWorkingHoursAsync();
     Task<bool> UpdateWorkingHoursAsync(WorkingHoursDTO workingHours);
+    Task<IEnumerable<TechnicianLeaveDTO>> GetTechnicianLeavesAsync();
+    Task<int> CreateTechnicianLeaveAsync(CreateTechnicianLeaveRequest request, long? createdBy);
+    Task<bool> DeleteTechnicianLeaveAsync(int leaveId);
 }

@@ -18,10 +18,18 @@ public class SLAService : ISLAService
         _financeSlaRepository = financeSlaRepository;
     }
 
-    public async Task<IEnumerable<SLAListItemDTO>> GetAllAsync()
+    public async Task<SLAListResponse> GetAllAsync(SLAListRequest request)
     {
-        var slas = await _financeSlaRepository.ListAsync();
-        return slas.Select(MapSlaToDto);
+        var (slas, total, blank) = await _financeSlaRepository.ListAsync(
+            request.Section, request.Search, request.OnlyBlank, request.Page, request.PageSize);
+        return new SLAListResponse
+        {
+            Items = slas.Select(MapSlaToDto).ToList(),
+            TotalCount = total,
+            BlankCount = blank,
+            Page = request.Page < 1 ? 1 : request.Page,
+            PageSize = request.PageSize < 1 ? 25 : request.PageSize,
+        };
     }
 
     public async Task<SLAListItemDTO?> GetByIdAsync(long slaId)
@@ -36,7 +44,7 @@ public class SLAService : ISLAService
         return sla == null ? null : MapSlaToDto(sla);
     }
 
-    public async Task<long> CreateAsync(CreateSLARequest request)
+    public async Task<long> CreateAsync(CreateSLARequest request, int changedByUserId = 0)
     {
         if (string.IsNullOrWhiteSpace(request.SLAName))
             throw new ValidationException("SLA name is required");
@@ -47,6 +55,7 @@ public class SLAService : ISLAService
         if (request.ResolutionDays <= 0 && request.ResolutionHours <= 0)
             throw new ValidationException("Resolution time must be greater than 0 (specify days and/or hours)");
 
+        // usp_FinanceSLA_Create THROWs 50011 if an SLA already exists for the item.
         var created = await _financeSlaRepository.CreateAsync(
             request.ItemId,
             request.SLAName,
@@ -54,10 +63,21 @@ public class SLAService : ISLAService
             request.ResolutionHours,
             request.IsActive);
 
+        await AuditAsync("SLA", created.SLAId, "Create",
+            $"Created SLA \"{request.SLAName}\" for item {request.ItemId} — {request.ResolutionDays}d {request.ResolutionHours}h, {(request.IsActive ? "Active" : "Inactive")}",
+            changedByUserId);
+
         return created.SLAId;
     }
 
-    public async Task<bool> UpdateAsync(long slaId, UpdateSLARequest request)
+    // Best-effort audit: never let a logging failure break the actual change.
+    private async Task AuditAsync(string entityType, long? entityId, string action, string detail, int changedByUserId)
+    {
+        try { await _financeSlaRepository.LogConfigAuditAsync(entityType, entityId, action, detail, changedByUserId == 0 ? null : changedByUserId); }
+        catch { /* audit is non-critical */ }
+    }
+
+    public async Task<bool> UpdateAsync(long slaId, UpdateSLARequest request, int changedByUserId = 0)
     {
         var existing = await _financeSlaRepository.GetByIdAsync(slaId);
         if (existing == null)
@@ -70,16 +90,24 @@ public class SLAService : ISLAService
             request.ResolutionHours,
             request.IsActive);
 
+        await AuditAsync("SLA", slaId, "Update",
+            $"Updated SLA {slaId} — name=\"{request.SLAName ?? existing.SLAName}\", {request.ResolutionDays ?? existing.ResolutionDays}d {request.ResolutionHours ?? existing.ResolutionHours}h, active={request.IsActive ?? existing.IsActive}",
+            changedByUserId);
+
         return true;
     }
 
-    public async Task<bool> DeleteAsync(long slaId)
+    public async Task<bool> DeleteAsync(long slaId, int changedByUserId = 0)
     {
         var existing = await _financeSlaRepository.GetByIdAsync(slaId);
         if (existing == null)
             throw new NotFoundException($"SLA {slaId} not found");
 
         await _financeSlaRepository.DeleteAsync(slaId);
+
+        await AuditAsync("SLA", slaId, "Delete",
+            $"Deleted SLA \"{existing.SLAName}\" (item {existing.ItemId})", changedByUserId);
+
         return true;
     }
 
@@ -96,8 +124,12 @@ public class SLAService : ISLAService
         });
     }
 
-    public Task SetAttachmentsRequiredAsync(long categoryId, bool attachmentsRequired)
-        => _financeSlaRepository.SetAttachmentsRequiredAsync(categoryId, attachmentsRequired);
+    public async Task SetAttachmentsRequiredAsync(long categoryId, bool attachmentsRequired, int changedByUserId = 0)
+    {
+        await _financeSlaRepository.SetAttachmentsRequiredAsync(categoryId, attachmentsRequired);
+        await AuditAsync("CategoryConfig", categoryId, "Update",
+            $"Attachments {(attachmentsRequired ? "made MANDATORY" : "made optional")} for category {categoryId}", changedByUserId);
+    }
 
     private static SLAListItemDTO MapSlaToDto(FinanceSLA s) => new()
     {

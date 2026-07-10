@@ -60,4 +60,25 @@ public class RoleRepository : BaseRepository, IRoleRepository
         var rowsAffected = await ExecuteAsync("usp_Role_Delete", new { RoleId = roleId });
         return rowsAffected > 0;
     }
+
+    public async Task<IEnumerable<long>> GetBusinessUnitIdsAsync(int roleId)
+    {
+        return await QueryAsync<long>("usp_RoleBusinessUnit_GetByRoleId", new { RoleId = roleId });
+    }
+
+    public async Task SaveBusinessUnitIdsAsync(int roleId, string? businessUnitIdsCsv)
+    {
+        await ExecuteAsync("usp_RoleBusinessUnit_Save", new { RoleId = roleId, BusinessUnitIds = businessUnitIdsCsv });
+    }
+
+    // All roles' BU mappings in one round-trip (for the roles list; avoids N+1).
+    public async Task<IEnumerable<(int RoleId, long BusinessUnitId)>> GetAllBusinessUnitMapAsync()
+    {
+        using var connection = CreateConnection();
+        var rows = await connection.QueryAsync<dynamic>(
+            "usp_RoleBusinessUnit_GetAll",
+            commandType: CommandType.StoredProcedure
+        );
+        return rows.Select(r => ((int)r.RoleId, (long)r.BusinessUnitId)).ToList();
+    }
 }

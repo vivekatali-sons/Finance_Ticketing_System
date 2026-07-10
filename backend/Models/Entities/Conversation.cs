@@ -9,6 +9,8 @@ public class Conversation
     public string? ReceivedEmailId { get; set; }
     public string? SenderName { get; set; }
     public string? SenderEmail { get; set; }
+    public string? ConvTo { get; set; }
+    public string? ConvCc { get; set; }
     public DateTime? CreatedOn { get; set; }
     public string? AttachmentPath { get; set; }
     public bool? IsIncoming { get; set; }

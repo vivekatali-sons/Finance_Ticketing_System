@@ -10,17 +10,23 @@ public class ApprovalService : IApprovalService
     private readonly IWorkOrderRepository _workOrderRepository;
     private readonly ILookupRepository _lookupRepository;
     private readonly IEmailService _emailService;
+    private readonly AttachmentPathResolver _pathResolver;
     private readonly ILogger<ApprovalService> _logger;
     private readonly string _frontendUrl;
 
-    public ApprovalService(IApprovalRepository approvalRepository, IWorkOrderRepository workOrderRepository, ILookupRepository lookupRepository, IEmailService emailService, ILogger<ApprovalService> logger)
+    public ApprovalService(IApprovalRepository approvalRepository, IWorkOrderRepository workOrderRepository, ILookupRepository lookupRepository, IEmailService emailService, AttachmentPathResolver pathResolver, IConfiguration config, ILogger<ApprovalService> logger)
     {
         _approvalRepository = approvalRepository;
         _workOrderRepository = workOrderRepository;
         _lookupRepository = lookupRepository;
         _emailService = emailService;
+        _pathResolver = pathResolver;
         _logger = logger;
-        _frontendUrl = Environment.GetEnvironmentVariable("FRONTEND_URL") ?? "http://localhost:3000";
+        // Deployment URL for email links — from config (Frontend:BaseUrl) or FRONTEND_URL
+        // env, falling back to localhost only for local dev. Set this in appsettings for prod.
+        _frontendUrl = (config["Frontend:BaseUrl"]
+            ?? Environment.GetEnvironmentVariable("FRONTEND_URL")
+            ?? "http://localhost:3000").TrimEnd('/');
     }
 
     public async Task<ApprovalSummary> GetByWorkOrderIdAsync(long workOrderId)
@@ -64,6 +70,12 @@ public class ApprovalService : IApprovalService
         return summary;
     }
 
+    public async Task<IEnumerable<PendingTicketApproval>> ListPendingForUserAsync(long userId, bool scopeAll = false)
+        => await _approvalRepository.ListPendingForUserAsync(userId, scopeAll);
+
+    public async Task ReassignApproverAsync(long approvalId, int newApproverUserId, long? modifiedBy, string? reason)
+        => await _approvalRepository.ReassignApproverAsync(approvalId, newApproverUserId, modifiedBy, reason);
+
     public async Task<bool> CreateApprovalsAsync(CreateApprovalRequest request, long createdBy)
     {
         try
@@ -84,6 +96,19 @@ public class ApprovalService : IApprovalService
                 );
             }
 
+            // Resolve any selected ticket attachments to disk paths so they ship with
+            // the approval email (staged via the Graph outbox). Missing files are skipped.
+            var attachmentPaths = new List<string>();
+            if (request.AttachmentPaths is { Count: > 0 })
+            {
+                foreach (var p in request.AttachmentPaths)
+                {
+                    var full = await _pathResolver.ResolveAsync(p);
+                    if (full != null) attachmentPaths.Add(full);
+                    else _logger.LogWarning("Approval attachment not found, skipped: {Path}", p);
+                }
+            }
+
             // Send email to first approver (lowest sequence)
             var firstApprover = sortedApprovers.FirstOrDefault();
             if (firstApprover != null && !string.IsNullOrEmpty(firstApprover.ApproverEmail))
@@ -93,9 +118,14 @@ public class ApprovalService : IApprovalService
                     firstApprover.ApproverName ?? "Approver",
                     request.WorkOrderId,
                     request.EmailSubject ?? "Approval Request",
-                    request.EmailBody ?? string.Empty
+                    request.EmailBody ?? string.Empty,
+                    attachmentPaths
                 );
             }
+
+            // Put the ticket On Hold + pause its active task while it awaits approval (+ timeline).
+            try { await _approvalRepository.OnSendForApprovalAsync(request.WorkOrderId, createdBy, firstApprover?.ApproverName); }
+            catch (Exception ex) { _logger.LogWarning(ex, "OnSendForApproval failed for WO {WorkOrderId} (continuing)", request.WorkOrderId); }
 
             return true;
         }
@@ -129,36 +159,12 @@ public class ApprovalService : IApprovalService
             }
         }
 
-        // When all approvers have approved, change ticket status from On Hold to In Progress
+        // When all approvers have approved, take the ticket back to In Progress and resume
+        // the task that was paused while it awaited approval.
         if (result != null && result.ApprovalResult == "AllApproved")
         {
-            try
-            {
-                var statuses = await _lookupRepository.GetActiveStatusesAsync();
-                var inProgressStatus = statuses.FirstOrDefault(s =>
-                    s.StatusName != null && s.StatusName.ToLower().Contains("progress"));
-
-                if (inProgressStatus != null)
-                {
-                    var statusRequest = new UpdateStatusRequest
-                    {
-                        StatusId = inProgressStatus.StatusId,
-                        ModifiedBy = actionByUserId
-                    };
-                    await _workOrderRepository.UpdateStatusAsync(result.WorkOrderId, statusRequest);
-                    _logger.LogInformation(
-                        "All approvals completed for WorkOrder {WorkOrderId}. Status changed to In Progress.",
-                        result.WorkOrderId);
-                }
-                else
-                {
-                    _logger.LogWarning("Could not find 'In Progress' status to update WorkOrder {WorkOrderId} after approval", result.WorkOrderId);
-                }
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex, "Failed to update WorkOrder {WorkOrderId} status after all approvals", result.WorkOrderId);
-            }
+            try { await _approvalRepository.ResumeAfterApprovalAsync(result.WorkOrderId, actionByUserId); }
+            catch (Exception ex) { _logger.LogError(ex, "Resume-after-approval failed for WorkOrder {WorkOrderId}", result.WorkOrderId); }
         }
 
         return result != null ? new ApprovalStatusUpdateResult
@@ -195,13 +201,14 @@ public class ApprovalService : IApprovalService
         } : null;
     }
 
-    private async Task SendApprovalRequestEmail(string toEmail, string approverName, long workOrderId, string subject, string body)
+    private async Task SendApprovalRequestEmail(string toEmail, string approverName, long workOrderId, string subject, string body, List<string>? attachmentPaths = null)
     {
         try
         {
-            // Get work order details for requester name
+            // Get work order details for requester name + the ticket subject/title
             var workOrder = await _workOrderRepository.GetBasicInfoAsync(workOrderId);
             var requesterName = workOrder?.RequesterName ?? "Requester";
+            var ticketSubject = !string.IsNullOrWhiteSpace(workOrder?.Title) ? workOrder!.Title! : subject;
 
             // Try to get email template from database
             var emailFormat = await _approvalRepository.GetEmailFormatByTypeAsync("Request_approval");
@@ -213,18 +220,19 @@ public class ApprovalService : IApprovalService
             var approvalLink = $"{_frontendUrl}/tickets/{workOrderId}";
             var appPath = $"{_frontendUrl}/tickets";
 
-            // Replace $variable style placeholders (from Email_formats template)
-            emailSubject = emailSubject
-                .Replace("$requestid", workOrderId.ToString())
-                .Replace("$requester", requesterName);
-
-            emailBody = emailBody
-                .Replace("$requestid", workOrderId.ToString())
-                .Replace("$requester", requesterName)
-                .Replace("$ApprovalLink", approvalLink)
-                .Replace("[$ApprovalLink]", approvalLink)
-                .Replace("$Apppath", appPath)
-                .Replace("[$Apppath]", appPath);
+            // Replace $variable style placeholders (from Email_formats template). Case-insensitive
+            // so "$approvername"/"$ApproverName"/"$Subject" all resolve.
+            string Fill(string s) => s
+                .Replace("$approvername", approverName, StringComparison.OrdinalIgnoreCase)
+                .Replace("$requestid", workOrderId.ToString(), StringComparison.OrdinalIgnoreCase)
+                .Replace("$requester", requesterName, StringComparison.OrdinalIgnoreCase)
+                .Replace("$subject", ticketSubject, StringComparison.OrdinalIgnoreCase)
+                .Replace("[$ApprovalLink]", approvalLink, StringComparison.OrdinalIgnoreCase)
+                .Replace("$ApprovalLink", approvalLink, StringComparison.OrdinalIgnoreCase)
+                .Replace("[$Apppath]", appPath, StringComparison.OrdinalIgnoreCase)
+                .Replace("$Apppath", appPath, StringComparison.OrdinalIgnoreCase);
+            emailSubject = Fill(emailSubject);
+            emailBody = Fill(emailBody);
 
             // Also replace {variable} style placeholders (fallback)
             emailBody = emailBody
@@ -240,7 +248,9 @@ public class ApprovalService : IApprovalService
                 .Replace("{WorkOrderId}", workOrderId.ToString())
                 .Replace("{TicketNumber}", workOrderId.ToString());
 
-            await _emailService.SendEmailAsync(toEmail, emailSubject, emailBody);
+            // Ship via the attachment-aware path so any selected ticket files go out with
+            // the request (no-op attachment-wise when the list is empty).
+            await _emailService.SendEmailWithAttachmentsAsync(toEmail, null, emailSubject, emailBody, attachmentPaths, workOrderId, "Request_approval");
         }
         catch (Exception ex)
         {

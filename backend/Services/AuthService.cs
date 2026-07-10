@@ -14,19 +14,25 @@ public class AuthService : IAuthService
     private readonly IUserRepository _userRepository;
     private readonly IPermissionRepository _permissionRepository;
     private readonly IAuthRepository _authRepository;
+    private readonly IWhitelistedDomainRepository _whitelistedDomainRepository;
     private readonly JwtSettings _jwtSettings;
     private readonly ILogger<AuthService> _logger;
+
+    // Role id auto-provisioned EDP users get: 'User' (own-ticket scope, create only).
+    private const int AUTO_PROVISION_ROLE_ID = 2;
 
     public AuthService(
         IUserRepository userRepository,
         IPermissionRepository permissionRepository,
         IAuthRepository authRepository,
+        IWhitelistedDomainRepository whitelistedDomainRepository,
         JwtSettings jwtSettings,
         ILogger<AuthService> logger)
     {
         _userRepository = userRepository;
         _permissionRepository = permissionRepository;
         _authRepository = authRepository;
+        _whitelistedDomainRepository = whitelistedDomainRepository;
         _jwtSettings = jwtSettings;
         _logger = logger;
     }
@@ -52,6 +58,28 @@ public class AuthService : IAuthService
             tokenResult.UserId, tokenResult.Username, tokenResult.UserEmpId);
 
         var user = await _userRepository.GetByUsernameAsync(tokenResult.UserId);
+
+        // Auto-provision: not a local user yet, but their email domain is whitelisted →
+        // create them as a 'User' (own-ticket scope) so they can log in via the portal.
+        if (user == null)
+        {
+            var loginId = tokenResult.UserId?.Trim() ?? "";
+            var at = loginId.LastIndexOf('@');
+            var domain = at >= 0 ? loginId[(at + 1)..] : "";
+            if (!string.IsNullOrEmpty(domain) && await _whitelistedDomainRepository.IsAllowedAsync(domain))
+            {
+                var lockedHash = BCrypt.Net.BCrypt.HashPassword(Guid.NewGuid().ToString());
+                var fullName = string.IsNullOrWhiteSpace(tokenResult.Username) ? loginId : tokenResult.Username;
+                var newId = await _userRepository.CreateAsync(loginId, lockedHash, loginId, fullName, AUTO_PROVISION_ROLE_ID);
+                user = await _userRepository.GetByIdAsync(newId);
+                _logger.LogInformation("Auto-provisioned portal user '{LoginId}' (domain {Domain}) as User #{NewId}", loginId, domain, newId);
+            }
+            else
+            {
+                _logger.LogWarning("Token redirect login rejected: '{LoginId}' not a local user and domain '{Domain}' is not whitelisted", loginId, domain);
+            }
+        }
+
         if (user == null || !user.IsActive)
         {
             _logger.LogWarning("User not found or inactive for token redirect UserId: {UserId}", tokenResult.UserId);

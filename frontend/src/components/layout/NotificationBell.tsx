@@ -59,111 +59,30 @@ export function NotificationBell() {
   const fetchNotifications = async () => {
     setLoading(true)
     const items: Notification[] = []
-
     try {
-      const [dashRes, myTicketsRes, approvalsRes] = await Promise.all([
-        api.get<any>('/dashboard/summary'),
-        user?.userId ? api.get<any>(`/workorders?page=1&pageSize=50&technicianId=${user.userId}&pendingOnly=true`) : Promise.resolve(null),
-        api.get<any>('/workorders?page=1&pageSize=50&sortBy=CreatedDate&sortDirection=DESC'),
-      ])
-
-      const summary = dashRes.data?.summary
-      const myTickets = myTicketsRes?.data?.items || []
-      const allRecentTickets = approvalsRes?.data?.items || []
-
-      // Recently assigned to current user (tickets assigned to me)
-      if (user?.userId && myTickets.length > 0) {
-        // Show individual recent assignments (top 3)
-        myTickets.slice(0, 3).forEach((t: any) => {
-          items.push({
-            id: `assigned-${t.workOrderId}`,
-            type: 'assigned',
-            title: `#${t.workOrderId} assigned to you`,
-            description: t.title,
-            link: `/tickets/${t.workOrderId}`,
-            time: t.createdDate,
-            priority: 2,
-          })
-        })
-        if (myTickets.length > 3) {
-          items.push({
-            id: 'my-open-more',
-            type: 'assigned',
-            title: `${myTickets.length} open tickets assigned to you`,
-            description: 'View all your assigned tickets',
-            link: `/tickets?technicianId=${user.userId}&pendingOnly=true`,
-            priority: 3,
-          })
+      // One small server-computed feed of overdue / due-soon active tickets, instead of
+      // downloading ~100 full ticket rows (2 calls, ~30 KB) to filter on the client.
+      const res = await api.get<any>(`/workorders/alerts${user?.userId ? `?technicianId=${user.userId}` : ''}`)
+      const alerts: any[] = res.data || []
+      alerts.forEach(t => {
+        if (!t.dueDate) return
+        if (t.isOverdue) {
+          const daysOverdue = Math.max(0, Math.floor((Date.now() - new Date(t.dueDate).getTime()) / 86400000))
+          items.push({ id: `overdue-${t.workOrderId}`, type: 'overdue', title: `#${t.workOrderId} overdue by ${daysOverdue}d`, description: t.title, link: `/tickets/${t.workOrderId}`, priority: 1 })
+        } else {
+          const hoursLeft = Math.max(0, Math.round((new Date(t.dueDate).getTime() - Date.now()) / 3600000))
+          items.push({ id: `sla-${t.workOrderId}`, type: 'sla_warning', title: `#${t.workOrderId} due in ${hoursLeft}h`, description: t.title, link: `/tickets/${t.workOrderId}`, priority: 0 })
         }
-      }
-
-      // Tickets about to breach SLA (due within 24h)
-      const dueSoon = allRecentTickets.filter((t: any) => {
-        if (!t.dueDate) return false
-        const hoursLeft = (new Date(t.dueDate).getTime() - Date.now()) / 3600000
-        return hoursLeft > 0 && hoursLeft <= 24 && !t.isOverdue
       })
-      dueSoon.forEach((t: any) => {
-        const hoursLeft = Math.round((new Date(t.dueDate).getTime() - Date.now()) / 3600000)
-        items.push({
-          id: `sla-${t.workOrderId}`,
-          type: 'sla_warning',
-          title: `#${t.workOrderId} due in ${hoursLeft}h`,
-          description: t.title,
-          link: `/tickets/${t.workOrderId}`,
-          priority: 0,
-        })
-      })
-
-      // Overdue tickets
-      const myOverdue = myTickets.filter((t: any) => t.isOverdue)
-      if (myOverdue.length > 0) {
-        myOverdue.slice(0, 3).forEach((t: any) => {
-          const daysOverdue = Math.floor((Date.now() - new Date(t.dueDate).getTime()) / 86400000)
-          items.push({
-            id: `overdue-${t.workOrderId}`,
-            type: 'overdue',
-            title: `#${t.workOrderId} overdue by ${daysOverdue}d`,
-            description: t.title,
-            link: `/tickets/${t.workOrderId}`,
-            priority: 1,
-          })
-        })
-      } else if (summary?.overdueTickets > 0) {
-        items.push({
-          id: 'overdue-all',
-          type: 'overdue',
-          title: `${summary.overdueTickets} overdue ticket${summary.overdueTickets > 1 ? 's' : ''}`,
-          description: 'Tickets past their SLA due date',
-          link: '/tickets?overdue=true',
-          priority: 1,
-        })
-      }
-
-      // Unassigned tickets (admin only)
-      if (summary?.unassignedTickets > 0 && user?.role === 'Admin') {
-        items.push({
-          id: 'unassigned',
-          type: 'unassigned',
-          title: `${summary.unassignedTickets} unassigned ticket${summary.unassignedTickets > 1 ? 's' : ''}`,
-          description: 'Waiting to be assigned',
-          link: '/tickets/unassigned',
-          priority: 2,
-        })
-      }
     } catch { /* ignore */ }
 
-    // Sort by priority then deduplicate
     items.sort((a, b) => a.priority - b.priority)
     setLoading(false)
-    setNotifications(items)
+    setNotifications(items.filter(n => n.type === 'sla_warning' || n.type === 'overdue'))
   }
 
-  useEffect(() => {
-    fetchNotifications()
-    const interval = setInterval(fetchNotifications, 60000)
-    return () => clearInterval(interval)
-  }, [user?.userId])
+  // Deferred: the alerts feed loads ONLY when the bell is opened (see the button's onClick),
+  // not on every page mount or on a timer — so no /workorders/alerts call on normal navigation.
 
   useEffect(() => {
     const handler = (e: MouseEvent) => {

@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using TicketingSystem.API.Models.DTOs;
 using TicketingSystem.API.Services.Interfaces;
 using Microsoft.AspNetCore.Authorization;
@@ -21,6 +22,8 @@ public class FinanceCategoryAdminController : ControllerBase
         _slaService = slaService;
     }
 
+    private int CurrentUserId() => int.TryParse(User.FindFirst(ClaimTypes.NameIdentifier)?.Value, out var id) ? id : 0;
+
     [HttpGet]
     public async Task<ActionResult<ApiResponse<IEnumerable<CategoryConfigDTO>>>> List()
     {
@@ -33,7 +36,7 @@ public class FinanceCategoryAdminController : ControllerBase
     {
         try
         {
-            await _slaService.SetAttachmentsRequiredAsync(id, request.AttachmentsRequired);
+            await _slaService.SetAttachmentsRequiredAsync(id, request.AttachmentsRequired, CurrentUserId());
             return Ok(ApiResponse<bool>.Ok(true, request.AttachmentsRequired
                 ? "Attachments now required for this category"
                 : "Attachments now optional for this category"));

@@ -49,4 +49,23 @@ public class AttachmentRepository : BaseRepository, IAttachmentRepository
             commandType: CommandType.StoredProcedure
         );
     }
+
+    public async Task<IEnumerable<string>> GetSearchRootsAsync()
+    {
+        using var connection = CreateConnection();
+        return await connection.QueryAsync<string>(
+            "usp_FinanceAttachment_GetRoots",
+            commandType: CommandType.StoredProcedure
+        );
+    }
+
+    public async Task<InboundAttachmentContent?> GetInboundAsync(int id)
+    {
+        using var connection = CreateConnection();
+        return await connection.QueryFirstOrDefaultAsync<InboundAttachmentContent>(
+            "usp_FinanceEmailInboundAttachment_Get",
+            new { id },
+            commandType: CommandType.StoredProcedure
+        );
+    }
 }

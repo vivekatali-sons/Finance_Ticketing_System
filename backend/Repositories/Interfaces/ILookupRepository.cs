@@ -1,9 +1,18 @@
 using TicketingSystem.API.Models.Entities;
+using TicketingSystem.API.Models.DTOs;
 
 namespace TicketingSystem.API.Repositories.Interfaces;
 
 public interface ILookupRepository
 {
+    // Finance universal taxonomy cascade
+    Task<IEnumerable<FinanceSectionDTO>> GetFinanceSectionsAsync(long? businessUnitId = null);
+    Task<IEnumerable<FinanceTaxNameDTO>> GetFinanceMainCategoriesAsync(long businessUnitId, int sectionId);
+    Task<IEnumerable<FinanceTaxNameDTO>> GetFinanceSubCategoriesAsync(long businessUnitId, int sectionId, string mainCatName);
+    Task<IEnumerable<FinanceTaxItemDTO>> GetFinanceItemsAsync(long businessUnitId, int sectionId, string mainCatName, string subCatName);
+    Task<IEnumerable<EmailSuggestionDTO>> GetEmailSuggestionsAsync(string q);
+    Task<DateTime?> PreviewDueDateAsync(int slaDays);
+
     Task<IEnumerable<StatusDefinition>> GetStatusesAsync();
     Task<IEnumerable<StatusDefinition>> GetActiveStatusesAsync();
     Task<IEnumerable<StatusReasonDefinition>> GetStatusReasonsByStatusAsync(long statusId);
@@ -13,8 +22,8 @@ public interface ILookupRepository
     Task<IEnumerable<BusinessUnitDefinition>> GetBusinessUnitsAsync();
     Task<IEnumerable<BusinessUnitDefinition>> GetAllBusinessUnitsAsync();
     Task<BusinessUnitDefinition?> GetBusinessUnitByIdAsync(long businessUnitId);
-    Task<BusinessUnitDefinition> CreateBusinessUnitAsync(string name, string? buGroup, bool isActive);
-    Task<BusinessUnitDefinition> UpdateBusinessUnitAsync(long businessUnitId, string name, string? buGroup, bool isActive);
+    Task<BusinessUnitDefinition> CreateBusinessUnitAsync(string name, string? buCode, bool isActive);
+    Task<BusinessUnitDefinition> UpdateBusinessUnitAsync(long businessUnitId, string name, string? buCode, bool isActive);
     Task ToggleBusinessUnitActiveAsync(long businessUnitId, bool isActive);
     Task DeleteBusinessUnitAsync(long businessUnitId);
 
@@ -30,4 +39,6 @@ public interface ILookupRepository
     Task<IEnumerable<SiteDefinition>> GetSitesAsync();
     Task<IEnumerable<RequestTypeDefinition>> GetRequestTypesAsync();
     Task<IEnumerable<ModeDefinition>> GetModesAsync();
+    Task<TicketFilterOptionsDTO> GetTicketFilterOptionsAsync();
+    Task<TaskFilterOptionsDTO> GetTaskFilterOptionsAsync();
 }
