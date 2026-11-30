@@ -483,3 +483,5 @@ Open http://localhost:4003 and sign in with your EDP/Intranet account (SSO). Adm
 4. **Password policy** - Min 8 chars, uppercase, lowercase, digit, special character
 5. **Browser cache** - After first deployment, do Ctrl+Shift+R to clear stale cache
 6. **Auto-admin** - Backend auto-creates vivek.k and sohail.iqbal as Admin on startup if missing
+
+_Last updated: 30 November 2026_
