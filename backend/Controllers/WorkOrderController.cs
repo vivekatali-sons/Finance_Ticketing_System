@@ -20,18 +20,11 @@ public class WorkOrderController : ControllerBase
     private readonly IConversationService _conversationService;
     private readonly IAttachmentRepository _attachmentRepository;
     private readonly AttachmentPathResolver _pathResolver;
+    private readonly AttachmentPolicy _attachmentPolicy;
 
-    // Allowed file extensions for upload
-    private static readonly HashSet<string> AllowedExtensions = new(StringComparer.OrdinalIgnoreCase)
-    {
-        ".pdf", ".doc", ".docx", ".xls", ".xlsx", ".csv", ".txt", ".ppt", ".pptx",
-        ".jpg", ".jpeg", ".png", ".gif", ".bmp", ".webp", ".tif", ".tiff",
-        ".heic", ".heif",  // iPhone/iOS photos (very common: photographed invoices/memos)
-        ".eml", ".msg",  // email files (Outlook .msg / RFC822 .eml)
-        ".zip"           // archives
-    };
-
-    private const long MaxFileSize = 300L * 1024 * 1024; // 300 MB
+    // Allowed file types are now DB-driven (dbo.Finance_AttachmentType), owned by the
+    // process team and shared across every upload surface via AttachmentPolicy.
+    private const long MaxFileSize = AttachmentPolicy.MaxFileBytes; // 300 MB
 
     // Serialize a user-supplied filename to a safe, portable form: strip path
     // separators + reserved/invalid characters, collapse separators, trim, and
@@ -70,12 +63,14 @@ public class WorkOrderController : ControllerBase
         IWorkOrderService workOrderService,
         IConversationService conversationService,
         IAttachmentRepository attachmentRepository,
-        AttachmentPathResolver pathResolver)
+        AttachmentPathResolver pathResolver,
+        AttachmentPolicy attachmentPolicy)
     {
         _workOrderService = workOrderService;
         _conversationService = conversationService;
         _attachmentRepository = attachmentRepository;
         _pathResolver = pathResolver;
+        _attachmentPolicy = attachmentPolicy;
     }
 
     [HttpGet]
@@ -83,6 +78,26 @@ public class WorkOrderController : ControllerBase
     {
         var result = await _workOrderService.GetListAsync(request);
         return Ok(ApiResponse<WorkOrderListResponse>.Ok(result));
+    }
+
+    // GET /api/workorders/export — CSV of the FULL filtered result set (every matching row,
+    // not just the current page). Takes the exact same filters as the list; the server pulls
+    // all rows and streams a CSV, so a 150-row filter exports 150 rows (fixes the page-cap).
+    [HttpGet("export")]
+    public async Task<IActionResult> Export([FromQuery] WorkOrderListRequest request)
+    {
+        request.Page = 1;
+        request.PageSize = 1_000_000; // list SP uses OFFSET/FETCH with no clamp -> returns all
+        var result = await _workOrderService.GetListAsync(request);
+        var headers = new[] { "#", "Ticket ID", "Title", "Requester", "Status", "Priority",
+            "Category", "Sub-Category", "Business Unit", "Section", "Assigned To", "Created By", "Created", "Due Date" };
+        var rows = result.Items.Select((t, idx) => new object?[]
+        {
+            idx + 1, t.WorkOrderId, t.Title, t.RequesterName, t.StatusName, t.PriorityName,
+            t.CategoryName, t.SubCategoryName, t.BusinessUnitName, t.SectionName,
+            t.TechnicianName ?? "Unassigned", t.CreatedByName, t.CreatedDate, t.DueDate
+        });
+        return File(CsvExport.Build(headers, rows), "text/csv", $"tickets_{DateTime.Now:yyyy-MM-dd}.csv");
     }
 
     [HttpGet("{id}")]
@@ -253,6 +268,27 @@ public class WorkOrderController : ControllerBase
     {
         var result = await _workOrderService.ListArchiveAsync(request);
         return Ok(ApiResponse<WorkOrderListResponse>.Ok(result));
+    }
+
+    // GET /api/workorders/archive/export — CSV of the FULL filtered archive set (every matching
+    // closed ticket, not just the current page). Same filters as the archive list. DueDate carries
+    // the CLOSED date for archived rows.
+    [HttpGet("archive/export")]
+    [RequirePermission("tickets.archive")]
+    public async Task<IActionResult> ExportArchive([FromQuery] ArchiveListRequest request)
+    {
+        request.Page = 1;
+        request.PageSize = 1_000_000; // list SP uses OFFSET/FETCH with no clamp -> returns all
+        var result = await _workOrderService.ListArchiveAsync(request);
+        var headers = new[] { "#", "Ticket ID", "Title", "Requester", "Status", "Priority",
+            "Category", "Sub-Category", "Business Unit", "Section", "Assigned To", "Created By", "Created", "Closed" };
+        var rows = result.Items.Select((t, idx) => new object?[]
+        {
+            idx + 1, t.WorkOrderId, t.Title, t.RequesterName, t.StatusName, t.PriorityName,
+            t.CategoryName, t.SubCategoryName, t.BusinessUnitName, t.SectionName,
+            t.TechnicianName ?? "Unassigned", t.CreatedByName, t.CreatedDate, t.DueDate
+        });
+        return File(CsvExport.Build(headers, rows), "text/csv", $"archive_{DateTime.Now:yyyy-MM-dd}.csv");
     }
 
     // GET /api/workorders/archive/years — per-year archived counts for the Archive page tabs.
@@ -461,9 +497,8 @@ public class WorkOrderController : ControllerBase
             if (file.Length > MaxFileSize)
                 return BadRequest(ApiResponse<bool>.Fail($"File '{file.FileName}' exceeds the maximum size of 300 MB"));
 
-            var ext = Path.GetExtension(file.FileName);
-            if (!AllowedExtensions.Contains(ext))
-                return BadRequest(ApiResponse<bool>.Fail($"File type '{ext}' is not allowed"));
+            if (!await _attachmentPolicy.IsAllowedAsync(file.FileName))
+                return BadRequest(ApiResponse<bool>.Fail($"File type '{Path.GetExtension(file.FileName)}' is not allowed"));
         }
 
         var basePath = Environment.GetEnvironmentVariable("ATTACHMENT_BASE_PATH")

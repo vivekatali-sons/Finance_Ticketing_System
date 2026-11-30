@@ -18,7 +18,11 @@ var config = builder.Configuration;
 // in-process hosting (prod), and multipart form parsing. The IIS web.config also
 // raises maxAllowedContentLength to match.
 const long MaxUploadBytes = 300L * 1024 * 1024; // 300 MB
-builder.WebHost.ConfigureKestrel(o => o.Limits.MaxRequestBodySize = MaxUploadBytes);
+builder.WebHost.ConfigureKestrel(o =>
+{
+    o.Limits.MaxRequestBodySize = MaxUploadBytes;
+    o.AddServerHeader = false;   // suppress the Kestrel "Server" header (info-disclosure finding)
+});
 builder.Services.Configure<Microsoft.AspNetCore.Builder.IISServerOptions>(o => o.MaxRequestBodySize = MaxUploadBytes);
 builder.Services.Configure<Microsoft.AspNetCore.Http.Features.FormOptions>(o =>
 {
@@ -63,6 +67,13 @@ var smtpSettings = new SmtpSettings
 builder.Services.AddSingleton(dbSettings);
 builder.Services.AddSingleton(jwtSettings);
 builder.Services.AddSingleton(smtpSettings);
+
+// ── Poller health monitor (watchdog over the poller + fss@ mailbox) ──
+builder.Services.Configure<TicketingSystem.API.Configuration.GraphOptions>(config.GetSection(TicketingSystem.API.Configuration.GraphOptions.SectionName));
+builder.Services.Configure<TicketingSystem.API.Configuration.PollerMonitorOptions>(config.GetSection(TicketingSystem.API.Configuration.PollerMonitorOptions.SectionName));
+builder.Services.AddSingleton<TicketingSystem.API.Services.GraphOpsService>();
+builder.Services.AddScoped<TicketingSystem.API.Repositories.IPollerHealthRepository, TicketingSystem.API.Repositories.PollerHealthRepository>();
+builder.Services.AddHostedService<TicketingSystem.API.Services.PollerHealthMonitor>();
 
 // ── CORS (required; must be set in appsettings) ──
 var corsOrigins = config.GetSection("Cors:AllowedOrigins").Get<string[]>()
@@ -147,6 +158,7 @@ builder.Services.AddScoped<ILookupService, LookupService>();
 builder.Services.AddScoped<IEmailService, EmailService>();
 builder.Services.AddScoped<IEmailTemplateService, EmailTemplateService>();
 builder.Services.AddScoped<AttachmentPathResolver>();
+builder.Services.AddScoped<AttachmentPolicy>();
 builder.Services.AddScoped<INotificationService, NotificationService>();
 builder.Services.AddScoped<IApprovalService, ApprovalService>();
 builder.Services.AddScoped<IUserManagementService, UserManagementService>();
@@ -211,14 +223,28 @@ if (app.Environment.IsDevelopment())
     app.UseSwaggerUI();
 }
 
-// Security headers
+// Security headers (2026-07-08 assessment hardening). Applied to every API response.
+// The static SPA carries the same set via frontend web.config; the API mirrors it so a
+// direct hit on /api is equally hardened.
 app.Use(async (context, next) =>
 {
-    context.Response.Headers["X-Content-Type-Options"] = "nosniff";
-    context.Response.Headers["X-Frame-Options"] = "DENY";
-    context.Response.Headers["X-XSS-Protection"] = "1; mode=block";
-    context.Response.Headers["Referrer-Policy"] = "strict-origin-when-cross-origin";
-    context.Response.Headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()";
+    var h = context.Response.Headers;
+    h["X-Content-Type-Options"] = "nosniff";
+    h["X-Frame-Options"] = "DENY";
+    h["X-XSS-Protection"] = "1; mode=block";
+    h["Referrer-Policy"] = "strict-origin-when-cross-origin";
+    h["Permissions-Policy"] = "camera=(), microphone=(), geolocation=(), payment=(), usb=()";
+    h["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains";
+    h["Cross-Origin-Opener-Policy"] = "same-origin";
+    h["Cross-Origin-Resource-Policy"] = "same-origin";
+    h["X-Permitted-Cross-Domain-Policies"] = "none";
+    // API returns JSON, never HTML, so a locked-down CSP costs nothing and satisfies the scan.
+    h["Content-Security-Policy"] = "default-src 'none'; frame-ancestors 'none'; base-uri 'none'";
+    // Strip server-fingerprinting headers the pentest flagged (info disclosure).
+    h.Remove("X-Powered-By");
+    h.Remove("X-AspNet-Version");
+    h.Remove("X-AspNetMvc-Version");
+    h.Remove("Server");
     await next();
 });
 

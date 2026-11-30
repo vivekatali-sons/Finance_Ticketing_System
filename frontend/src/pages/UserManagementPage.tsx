@@ -438,8 +438,8 @@ export function UserManagementPage() {
   }
 
   return (
-    <div className="space-y-5">
-      <div className="flex items-center justify-between flex-wrap gap-3">
+    <div className="flex flex-col gap-5 min-h-0 h-[calc(100vh-6rem)] sm:h-[calc(100vh-7rem)]">
+      <div className="shrink-0 flex items-center justify-between flex-wrap gap-3">
         <div>
           <h1 className="text-[22px] font-semibold text-foreground tracking-tight">Users & Roles</h1>
           <p className="text-[13px] text-muted-foreground mt-0.5">{usersLoading && users.length === 0 ? '…' : (totalCount || users.length)} users &middot; {rolesLoading && rolesList.length === 0 ? '…' : rolesList.length} roles</p>
@@ -448,7 +448,7 @@ export function UserManagementPage() {
         {tab === 'roles' && <Button onClick={openRoleCreate} className="gap-2" style={{ background: 'linear-gradient(135deg, #B8962E 0%, #D4AF5A 100%)', color: '#0C1524' }}><Plus className="h-4 w-4" /> Add Role</Button>}
       </div>
 
-      <div className="flex items-center gap-1 rounded-lg p-0.5 w-fit" style={{ background: isDark ? 'rgba(255,255,255,0.05)' : '#F1F5F9' }}>
+      <div className="shrink-0 flex items-center gap-1 rounded-lg p-0.5 w-fit" style={{ background: isDark ? 'rgba(255,255,255,0.05)' : '#F1F5F9' }}>
         {[{ key: 'users' as const, label: 'Users', icon: Users }, { key: 'roles' as const, label: 'Roles & Permissions', icon: Shield }, { key: 'domains' as const, label: 'Whitelisted Domains', icon: Globe }, { key: 'intake' as const, label: 'Email Intake', icon: Mail }].map(t => (
           <button key={t.key} onClick={() => setTab(t.key)} className={cn('flex items-center gap-1.5 px-3 py-1.5 rounded-md text-[12px] font-medium transition-all cursor-pointer', tab === t.key ? 'bg-card text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground')}>
             <t.icon className="h-3.5 w-3.5" /> {t.label}
@@ -459,7 +459,7 @@ export function UserManagementPage() {
       {/* USERS TAB */}
       {tab === 'users' && (
         <>
-          <div className="flex items-center gap-3 flex-wrap">
+          <div className="shrink-0 flex items-center gap-3 flex-wrap">
             <div className="relative flex-1 min-w-[200px] max-w-[280px]">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground/40" />
               <Input placeholder="Search users..." value={search} onChange={e => setSearch(e.target.value)} className="pl-9 h-9 text-[13px]" />
@@ -472,8 +472,8 @@ export function UserManagementPage() {
               ))}
             </div>
           </div>
-          <Card style={{ boxShadow: '0 1px 2px rgba(0,0,0,0.04), 0 3px 10px rgba(0,0,0,0.05)' }}>
-            <div className="overflow-x-auto">
+          <Card className="flex-1 min-h-0 flex flex-col overflow-hidden" style={{ boxShadow: '0 1px 2px rgba(0,0,0,0.04), 0 3px 10px rgba(0,0,0,0.05)' }}>
+            <div className="flex-1 min-h-0 overflow-auto">
               <table className="w-full">
                 <thead>
                   <tr style={{ borderBottom: `1px solid ${isDark ? 'rgba(255,255,255,0.06)' : '#E2E8F0'}` }}>
@@ -509,7 +509,7 @@ export function UserManagementPage() {
                 </tbody>
               </table>
             </div>
-            <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 px-4 sm:px-5 py-3" style={{ borderTop: `1px solid ${isDark ? 'rgba(255,255,255,0.06)' : '#E2E8F0'}` }}>
+            <div className="shrink-0 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 px-4 sm:px-5 py-3" style={{ borderTop: `1px solid ${isDark ? 'rgba(255,255,255,0.06)' : '#E2E8F0'}` }}>
               <span className="text-[12px] text-muted-foreground tabular-nums">
                 {usersLoading && users.length === 0 ? '…' : <>{users.length} / {totalCount.toLocaleString()} user{totalCount !== 1 ? 's' : ''} {roleFilter && `(${roleFilter})`}</>}
               </span>
@@ -540,10 +540,10 @@ export function UserManagementPage() {
 
       {/* ROLES TAB */}
       {tab === 'roles' && (
-        <Card style={{ boxShadow: '0 1px 2px rgba(0,0,0,0.04), 0 3px 10px rgba(0,0,0,0.05)' }}>
-          <div className="overflow-x-auto">
+        <Card className="flex-1 min-h-0 flex flex-col overflow-hidden" style={{ boxShadow: '0 1px 2px rgba(0,0,0,0.04), 0 3px 10px rgba(0,0,0,0.05)' }}>
+          <div className="flex-1 min-h-0 overflow-auto">
             <table className="w-full">
-              <thead>
+              <thead className="sticky top-0 z-10 [&_th]:bg-card">
                 <tr style={{ borderBottom: `1px solid ${isDark ? 'rgba(255,255,255,0.06)' : '#E2E8F0'}` }}>
                   {['#', 'Role Name', 'Description', 'Ticket Scope', 'Status', 'Created', ''].map(col => (
                     <th key={col || 'a'} className="text-left py-3 px-4 text-[11px] font-semibold uppercase text-muted-foreground tracking-wider first:pl-5">{col}</th>
@@ -577,7 +577,7 @@ export function UserManagementPage() {
               </tbody>
             </table>
           </div>
-          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 px-4 sm:px-5 py-3" style={{ borderTop: `1px solid ${isDark ? 'rgba(255,255,255,0.06)' : '#E2E8F0'}` }}>
+          <div className="shrink-0 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 px-4 sm:px-5 py-3" style={{ borderTop: `1px solid ${isDark ? 'rgba(255,255,255,0.06)' : '#E2E8F0'}` }}>
             <span className="text-[12px] text-muted-foreground tabular-nums">{rolesLoading && rolesList.length === 0 ? 'Loading roles…' : `${rolesList.length} roles configured`}</span>
             {roleTotalPages > 1 && (
               <div className="flex items-center gap-1">
@@ -598,17 +598,17 @@ export function UserManagementPage() {
 
       {/* WHITELISTED DOMAINS TAB */}
       {tab === 'domains' && (
-        <Card style={{ boxShadow: '0 1px 2px rgba(0,0,0,0.04), 0 3px 10px rgba(0,0,0,0.05)' }}>
-          <div className="p-4" style={{ borderBottom: `1px solid ${isDark ? 'rgba(255,255,255,0.06)' : '#E2E8F0'}` }}>
+        <Card className="flex-1 min-h-0 flex flex-col overflow-hidden" style={{ boxShadow: '0 1px 2px rgba(0,0,0,0.04), 0 3px 10px rgba(0,0,0,0.05)' }}>
+          <div className="shrink-0 p-4" style={{ borderBottom: `1px solid ${isDark ? 'rgba(255,255,255,0.06)' : '#E2E8F0'}` }}>
             <div className="flex items-center gap-2 max-w-md">
               <Input placeholder="e.g. ali-sons.com" value={newDomain} onChange={e => setNewDomain(e.target.value)} onKeyDown={e => e.key === 'Enter' && addDomain()} className="h-9 text-[13px]" />
               <Button size="sm" onClick={addDomain} disabled={!newDomain.trim()} className="gap-1.5"><Plus className="h-3.5 w-3.5" /> Add</Button>
             </div>
             <p className="text-[11px] text-muted-foreground mt-2">Portal logins whose email domain is listed here are auto-created as <strong>User-level</strong> accounts (own tickets + create only).</p>
           </div>
-          <div className="overflow-x-auto">
+          <div className="flex-1 min-h-0 overflow-auto">
             <table className="w-full">
-              <thead>
+              <thead className="sticky top-0 z-10 [&_th]:bg-card">
                 <tr style={{ borderBottom: `1px solid ${isDark ? 'rgba(255,255,255,0.06)' : '#E2E8F0'}` }}>
                   {['#', 'Domain', 'Status', 'Added', ''].map(col => (
                     <th key={col || 'a'} className="text-left py-3 px-4 text-[11px] font-semibold uppercase text-muted-foreground tracking-wider first:pl-5">{col}</th>
@@ -639,7 +639,7 @@ export function UserManagementPage() {
 
       {/* EMAIL INTAKE TAB */}
       {tab === 'intake' && (
-        <div className="space-y-4">
+        <div className="shrink-0 space-y-4">
           <Card className="p-4" style={{ boxShadow: '0 1px 2px rgba(0,0,0,0.04), 0 3px 10px rgba(0,0,0,0.05)' }}>
             <h3 className="text-[13px] font-semibold text-foreground mb-1">Who can create tickets by email</h3>
             <p className="text-[11px] text-muted-foreground mb-3">Senders who aren't allowed to open a ticket get a "please use the FSS portal" reply instead. Replies to existing tickets always thread through.</p>

@@ -712,9 +712,9 @@ export function DashboardPage() {
         <div className="px-5 pt-5 pb-3">
           <span className="text-[15px] font-semibold text-foreground">SLA Breach Rate by Section</span>
         </div>
-        <div className="overflow-x-auto">
+        <div className="overflow-x-auto overflow-y-auto max-h-[70vh]">
           <table className="w-full min-w-[500px]">
-            <thead>
+            <thead className="sticky top-0 z-10 [&_th]:bg-card">
               <tr style={{ borderBottom: `1px solid ${isDark ? 'rgba(255,255,255,0.06)' : '#E2E8F0'}` }}>
                 <th className="text-left py-2.5 px-5 text-[11px] font-semibold uppercase text-muted-foreground tracking-wider">Section</th>
                 <th className="text-center py-2.5 px-3 text-[11px] font-semibold uppercase text-muted-foreground tracking-wider">Total</th>
@@ -763,9 +763,9 @@ export function DashboardPage() {
             Manage <ArrowUpRight className="h-3 w-3" />
           </button>
         </div>
-        <div className="overflow-x-auto">
+        <div className="overflow-x-auto overflow-y-auto max-h-[70vh]">
           <table className="w-full min-w-[1100px]">
-            <thead>
+            <thead className="sticky top-0 z-10 [&_th]:bg-card">
               <tr style={{ borderBottom: `1px solid ${isDark ? 'rgba(255,255,255,0.06)' : '#E2E8F0'}` }}>
                 {([
                   { key: 'technicianName', label: 'Assignee', align: 'left' },

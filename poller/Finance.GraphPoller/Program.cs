@@ -104,7 +104,8 @@ builder.Services
     .Configure<OutboxOptions>(builder.Configuration.GetSection(OutboxOptions.SectionName))
     .Configure<ReconcileOptions>(builder.Configuration.GetSection(ReconcileOptions.SectionName))
     .Configure<SlaOptions>(builder.Configuration.GetSection(SlaOptions.SectionName))
-    .Configure<InboundOptions>(builder.Configuration.GetSection(InboundOptions.SectionName));
+    .Configure<InboundOptions>(builder.Configuration.GetSection(InboundOptions.SectionName))
+    .Configure<MailboxCleanupOptions>(builder.Configuration.GetSection(MailboxCleanupOptions.SectionName));
 
 // ── Singletons (stateless, safe to share) ────────────────────────────────────
 builder.Services.AddSingleton<SqlConnectionFactory>();
@@ -209,7 +210,13 @@ if (args.Length >= 1 && string.Equals(args[0], "--reconcile-test", StringCompari
 builder.Services.AddHostedService<OutboxWorker>();
 builder.Services.AddHostedService<ScheduledReconcileWorker>();
 builder.Services.AddHostedService<SlaWarningWorker>();
-builder.Services.AddHostedService<AutoCloseWorker>();
+// AutoClose is gated: it currently re-closes the whole stale-Completed set every run
+// (the close is not sticking) and emits a TicketClosed notification each time — a burst
+// engine after any downtime. Disabled via config until the usp_WorkOrder_AutoCloseStale
+// idempotency is fixed. Set AutoClose:Enabled=true to re-enable.
+if (builder.Configuration.GetValue("AutoClose:Enabled", true))
+    builder.Services.AddHostedService<AutoCloseWorker>();
+builder.Services.AddHostedService<MailboxCleanupWorker>();
 
 // ── Ops API: controllers, JWT (shared with Finance backend), CORS, swagger ────
 var apiSection = builder.Configuration.GetSection("Api");
@@ -265,6 +272,31 @@ if (apiEnabled)
     app.UseAuthentication();
     app.UseAuthorization();
     app.MapControllers();
+
+    // Public health endpoint for the backend watchdog (and manual checks): reports whether the
+    // mailbox is sendable, the outbox queue depth, and the last heartbeat/send. No auth.
+    app.MapGet("/health", async (Finance.GraphPoller.Infrastructure.SqlConnectionFactory factory) =>
+    {
+        try
+        {
+            await using var con = factory.Create();
+            var row = await Dapper.SqlMapper.QuerySingleAsync(con, "usp_FinancePollerHealth_Signals",
+                commandType: System.Data.CommandType.StoredProcedure);
+            int quotaFails = (int)(row.RecentQuotaFailures ?? 0);
+            bool sendable = quotaFails == 0;
+            return Results.Json(new
+            {
+                status = sendable ? "healthy" : "mailbox_full",
+                pollerUp = true,
+                mailboxSendable = sendable,
+                lastTickAt = (DateTime?)row.LastTickAt,
+                lastSendAt = (DateTime?)row.LastSendAt,
+                queueDepth = (int)(row.QueueDepth ?? 0),
+                checkedAt = DateTime.UtcNow,
+            });
+        }
+        catch (Exception ex) { return Results.Json(new { status = "error", error = ex.Message }, statusCode: 500); }
+    });
 }
 
 // ── Startup boot checks (best-effort, never fatal) ───────────────────────────

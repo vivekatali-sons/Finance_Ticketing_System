@@ -11,6 +11,7 @@ export interface FinanceTaxItem {
 }
 export interface DueDatePreview { slaDays: number; dueDate?: string }
 export interface EmailSuggestion { name?: string; email: string }
+export interface AttachmentPolicyDTO { extensions: string[]; maxFileMb: number }
 
 
 // Option lists for the All Tickets multi-select filters. Fetched once; NOT derived from the
@@ -25,6 +26,11 @@ export const lookupService = {
   getStatuses: () => api.get<ApiResponse<LookupItem[]>>('/lookup/statuses'),
   getPriorities: () => api.get<ApiResponse<LookupItem[]>>('/lookup/priorities'),
   getTechnicians: () => api.get<ApiResponse<{ technicianId: number; technicianName: string; email: string }[]>>('/lookup/technicians'),
+
+  // DB-driven upload file-type policy (owned by the process team via
+  // dbo.Finance_AttachmentType). Every attachment box reads this so the accepted
+  // types stay in lock-step with the server across all upload surfaces.
+  getAttachmentTypes: () => api.get<ApiResponse<AttachmentPolicyDTO>>('/lookup/attachment-types'),
 
   // Finance taxonomy: BU → Category → Sub-Category → Item, with SLA at the Item leaf.
   // Categories optionally filter by BU; if the backend ignores the param, the call

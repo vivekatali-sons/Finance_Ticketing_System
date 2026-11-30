@@ -129,8 +129,10 @@ function splitSection(categoryName?: string): { sec: string; cat: string } {
 }
 
 export function SLAManagementPage() {
-  const { hasPermission } = useAuth()
+  const { hasPermission, user } = useAuth()
   const canManageWorkingHours = hasPermission('workinghours.manage')
+  // Task Assignment is editable for Admin / Manager / Supervisor only (backend enforces the same).
+  const canEditTaskAssign = !!user && ['Admin', 'Manager', 'Supervisor'].includes(user.role)
   const [tab, setTab] = useState<Tab>('sla')
   const [slas, setSlas] = useState<SLAItem[]>([])
   // Server-side paging/filtering for the SLA Configuration tab.
@@ -200,7 +202,7 @@ export function SLAManagementPage() {
     fetch(apiUrl('/holidays'), { headers: h }).then(r => r.json()).then(res => { if (res.data) setHolidays(res.data) }).catch(() => {})
     fetch(apiUrl('/admin/categories'), { headers: h }).then(r => r.json()).then(res => { if (res.data) setCategoryConfigs(res.data) }).catch(() => {})
     fetch(apiUrl('/admin/finance-config/assignment'), { headers: h }).then(r => r.json()).then(res => { if (res.data) setAssignRows(res.data) }).catch(() => {})
-    fetch(apiUrl('/admin/finance-config/task-assignment'), { headers: h }).then(r => r.json()).then(res => { if (res.data) setTaskAssignRows(res.data) }).catch(() => {})
+    fetch(apiUrl('/admin/task-assignment'), { headers: h }).then(r => r.json()).then(res => { if (res.data) setTaskAssignRows(res.data) }).catch(() => {})
     fetch(apiUrl('/admin/finance-config/assignee-health'), { headers: h }).then(r => r.json()).then(res => { if (res.data) setAssigneeHealth(res.data) }).catch(() => {})
     fetch(apiUrl('/admin/finance-config/approvers'), { headers: h }).then(r => r.json()).then(res => { if (res.data) setApproverRows(res.data) }).catch(() => {})
     fetch(apiUrl('/admin/finance-config/approvers/sections'), { headers: h }).then(r => r.json()).then(res => { if (res.data) setSectionApprovers(res.data) }).catch(() => {})
@@ -233,7 +235,7 @@ export function SLAManagementPage() {
     if (tab !== 'autoassign') return
     const h = { Authorization: `Bearer ${localStorage.getItem('token')}` }
     if (assignView === 'task' && taskAssignRows.length === 0)
-      fetch(apiUrl('/admin/finance-config/task-assignment'), { headers: h }).then(r => r.json()).then(res => { if (res.data) setTaskAssignRows(res.data) }).catch(() => {})
+      fetch(apiUrl('/admin/task-assignment'), { headers: h }).then(r => r.json()).then(res => { if (res.data) setTaskAssignRows(res.data) }).catch(() => {})
     if (assignView === 'ticket' && assignRows.length === 0)
       fetch(apiUrl('/admin/finance-config/assignment'), { headers: h }).then(r => r.json()).then(res => { if (res.data) setAssignRows(res.data) }).catch(() => {})
   }, [tab, assignView]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -511,6 +513,24 @@ export function SLAManagementPage() {
     a.click(); URL.revokeObjectURL(url)
   }
 
+  // --- Editable Task Assignment (Admin/Manager/Supervisor) ---
+  // Parse a task row's current pool into [{userId, name}] from the CSV ids + " | "-joined names.
+  const parseTaskAssignees = (r: any): { userId: number; name: string }[] => {
+    const ids = String(r.assigneeIds || '').split(',').map((s: string) => Number(s.trim())).filter(Boolean)
+    const names = String(r.assignees || '').split(' | ').map((s: string) => s.trim())
+    return ids.map((id, i) => ({ userId: id, name: names[i] || assignableUsers.find(u => u.userId === id)?.fullName || `#${id}` }))
+  }
+  // Save a task's assignee pool. Never-blank: an empty pool is rejected (client + server).
+  const saveTaskAssignees = async (r: any, ids: number[]) => {
+    if (ids.length === 0) { toast.error('A task must keep at least one assignee.'); return }
+    try {
+      await api.post('/admin/task-assignment/set-assignees', {
+        predefinedTaskId: r.predefinedTaskId, sectionId: r.sectionId, mainCat: r.mainCatName, subCat: r.subCatName || '', item: r.itemName, taskName: r.taskName, assigneeIds: ids,
+      })
+      toast.success('Task assignees updated'); reloadData()
+    } catch { toast.error('Could not update task assignees') }
+  }
+
   const apprFiltered = approverRows.filter(r => r.sectionId === apprSection)
     .filter(r => !apprBU || r.buCode === apprBU)
     .filter(r => matchSearch(search, r.mainCatName, r.subCatName, r.itemName, r.buCode, r.approverName))
@@ -582,8 +602,8 @@ export function SLAManagementPage() {
   const slaDetailScope = slaModal.editing ? `${slaModal.editing.categoryName} › ${slaModal.editing.itemName || '—'}` : (slaScopeSummary || '—')
 
   return (
-    <div className="space-y-5">
-      <div className="flex items-center justify-between flex-wrap gap-3">
+    <div className="flex flex-col gap-5 min-h-0 h-[calc(100vh-6rem)] sm:h-[calc(100vh-7rem)]">
+      <div className="shrink-0 flex items-center justify-between flex-wrap gap-3">
         <div>
           <h1 className="text-[22px] font-semibold text-foreground tracking-tight">Settings</h1>
           <p className="text-[13px] text-muted-foreground mt-0.5">
@@ -595,7 +615,7 @@ export function SLAManagementPage() {
         {tab === 'holidays' && <Button onClick={() => setHolidayModal(true)} className="gap-2" style={{ background: 'linear-gradient(135deg, #B8962E 0%, #D4AF5A 100%)', color: '#0C1524' }}><Plus className="h-4 w-4" /> Add Holiday</Button>}
       </div>
 
-      <div className="flex items-center gap-1 rounded-lg p-0.5 w-fit" style={{ background: isDark ? 'rgba(255,255,255,0.05)' : '#F1F5F9' }}>
+      <div className="shrink-0 flex items-center gap-1 rounded-lg p-0.5 w-fit" style={{ background: isDark ? 'rgba(255,255,255,0.05)' : '#F1F5F9' }}>
         {tabs.map(t => (
           <button key={t.key} onClick={() => setTab(t.key)} className={cn('flex items-center gap-1.5 px-3 py-1.5 rounded-md text-[12px] font-medium transition-all cursor-pointer', tab === t.key ? 'bg-card text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground')}>
             <t.icon className="h-3.5 w-3.5" /> {t.label}
@@ -603,6 +623,7 @@ export function SLAManagementPage() {
         ))}
       </div>
 
+      <div className="flex-1 min-h-0 overflow-auto">
       {/* ──────────────── SLA Tab ──────────────── */}
       {tab === 'sla' && (
         <>
@@ -633,9 +654,9 @@ export function SLAManagementPage() {
             <Input placeholder="Search category, sub-category, item..." value={search} onChange={e => setSearch(e.target.value)} className="pl-9 h-9 text-[13px]" />
           </div>
           <Card style={{ boxShadow: '0 1px 2px rgba(0,0,0,0.04), 0 3px 10px rgba(0,0,0,0.05)' }}>
-            <div className="overflow-x-auto">
+            <div className="overflow-x-auto overflow-y-auto max-h-[70vh]">
               <table className="w-full">
-                <thead>
+                <thead className="sticky top-0 z-10 [&_th]:bg-card">
                   <tr style={{ borderBottom: `1px solid ${isDark ? 'rgba(255,255,255,0.06)' : '#E2E8F0'}` }}>
                     {['#', 'Section', 'Category', 'Sub-Category', 'Item', 'Resolution', 'Status', ''].map(col => (
                       <th key={col || 'a'} className="text-left py-3 px-5 text-[11px] font-semibold uppercase text-muted-foreground tracking-wider">{col}</th>
@@ -758,9 +779,9 @@ export function SLAManagementPage() {
             </div>
           )}
           <Card style={{ boxShadow: '0 1px 2px rgba(0,0,0,0.04), 0 3px 10px rgba(0,0,0,0.05)' }}>
-            <div className="overflow-x-auto">
+            <div className="overflow-x-auto overflow-y-auto max-h-[70vh]">
               <table className="w-full">
-                <thead>
+                <thead className="sticky top-0 z-10 [&_th]:bg-card">
                   <tr style={{ borderBottom: `1px solid ${isDark ? 'rgba(255,255,255,0.06)' : '#E2E8F0'}` }}>
                     {['#', 'Section', 'Business Unit', 'Category', 'Sub-Category', 'Item', 'Primary', 'Backup'].map(col => (
                       <th key={col || 'a'} className="text-left py-2.5 px-4 text-[11px] font-semibold uppercase text-muted-foreground tracking-wider">{col}</th>
@@ -813,10 +834,14 @@ export function SLAManagementPage() {
 
           {assignView === 'task' && (
             <Card style={{ boxShadow: '0 1px 2px rgba(0,0,0,0.04), 0 3px 10px rgba(0,0,0,0.05)' }}>
-              <p className="text-[11px] text-muted-foreground px-5 pt-3">Read-only view of each predefined task and its assignee pool. Edit tasks under Settings &gt; Taxonomy.</p>
-              <div className="overflow-x-auto">
+              <p className="text-[11px] text-muted-foreground px-5 pt-3">
+                {canEditTaskAssign
+                  ? <>Edit each predefined task's assignee pool inline — add or remove staff; a task must always keep at least one assignee. Each row is one business unit; a change applies to that BU only.</>
+                  : <>Read-only view of each predefined task and its assignee pool. Edit tasks under Settings &gt; Taxonomy.</>}
+              </p>
+              <div className="overflow-x-auto overflow-y-auto max-h-[70vh]">
                 <table className="w-full">
-                  <thead>
+                  <thead className="sticky top-0 z-10 [&_th]:bg-card">
                     <tr style={{ borderBottom: `1px solid ${isDark ? 'rgba(255,255,255,0.06)' : '#E2E8F0'}` }}>
                       {['#', 'BU', 'Category', 'Sub-Category', 'Item', 'Task', 'Seq', 'Flags', 'SLA', 'Priority', 'Task Assignees'].map(col => (
                         <th key={col} className="text-left py-2.5 px-4 text-[11px] font-semibold uppercase text-muted-foreground tracking-wider">{col}</th>
@@ -843,7 +868,33 @@ export function SLAManagementPage() {
                         </td>
                         <td className="py-2 px-4 text-[12px] text-muted-foreground whitespace-nowrap">{r.slaText || '—'}</td>
                         <td className="py-2 px-4 text-[12px] text-muted-foreground">{r.priority || '—'}</td>
-                        <td className="py-2 px-4 text-[12px] text-foreground max-w-[260px]">{r.assignees || <span className="text-amber-600 italic">No staff assigned</span>}</td>
+                        <td className="py-2 px-4 text-[12px] text-foreground max-w-[340px]">
+                          {canEditTaskAssign ? (() => {
+                            const members = parseTaskAssignees(r)
+                            const currentIds = members.map(m => m.userId)
+                            return (
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                {members.map(m => (
+                                  <span key={m.userId} className="inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-medium"
+                                    style={{ background: isDark ? 'rgba(37,99,235,0.15)' : '#EFF6FF', color: isDark ? '#93C5FD' : '#1D4ED8', border: `1px solid ${isDark ? 'rgba(37,99,235,0.25)' : '#DBEAFE'}` }}>
+                                    {m.name}
+                                    <button
+                                      onClick={() => members.length > 1
+                                        ? saveTaskAssignees(r, currentIds.filter(id => id !== m.userId))
+                                        : toast.error('A task must keep at least one assignee.')}
+                                      className={cn('rounded-full p-0.5', members.length <= 1 ? 'opacity-30 cursor-not-allowed' : 'hover:bg-destructive/15 hover:text-destructive cursor-pointer')}
+                                      title={members.length <= 1 ? 'At least one assignee is required' : 'Remove'}><X className="h-3 w-3" /></button>
+                                  </span>
+                                ))}
+                                {members.length === 0 && <span className="text-[11px] text-amber-600 italic">No staff assigned</span>}
+                                <div className="w-[150px]"><SearchableSelect value={0}
+                                  onChange={v => { const id = Number(v); if (id && !currentIds.includes(id)) saveTaskAssignees(r, [...currentIds, id]) }}
+                                  options={assignableUsers.filter(u => !currentIds.includes(u.userId)).map(u => ({ value: u.userId, label: u.fullName, keywords: u.fullName }))}
+                                  placeholder="+ Add staff" /></div>
+                              </div>
+                            )
+                          })() : (r.assignees || <span className="text-amber-600 italic">No staff assigned</span>)}
+                        </td>
                       </tr>
                     ))}
                     {taskAssignFiltered.length === 0 && (
@@ -877,9 +928,9 @@ export function SLAManagementPage() {
           <div>
             <h3 className="text-[13px] font-semibold text-foreground mb-2">Default approver per section</h3>
             <Card style={{ boxShadow: '0 1px 2px rgba(0,0,0,0.04), 0 3px 10px rgba(0,0,0,0.05)' }}>
-              <div className="overflow-x-auto">
+              <div className="overflow-x-auto overflow-y-auto max-h-[70vh]">
                 <table className="w-full">
-                  <thead>
+                  <thead className="sticky top-0 z-10 [&_th]:bg-card">
                     <tr style={{ borderBottom: `1px solid ${isDark ? 'rgba(255,255,255,0.06)' : '#E2E8F0'}` }}>
                       {['Section', 'Approver'].map(col => (
                         <th key={col} className="text-left py-2.5 px-4 text-[11px] font-semibold uppercase text-muted-foreground tracking-wider">{col}</th>
@@ -930,9 +981,9 @@ export function SLAManagementPage() {
               </div>
             </div>
             <Card style={{ boxShadow: '0 1px 2px rgba(0,0,0,0.04), 0 3px 10px rgba(0,0,0,0.05)' }}>
-              <div className="overflow-x-auto">
+              <div className="overflow-x-auto overflow-y-auto max-h-[70vh]">
                 <table className="w-full">
-                  <thead>
+                  <thead className="sticky top-0 z-10 [&_th]:bg-card">
                     <tr style={{ borderBottom: `1px solid ${isDark ? 'rgba(255,255,255,0.06)' : '#E2E8F0'}` }}>
                       {['#', 'Business Unit', 'Category', 'Sub-Category', 'Item', 'Approver', 'Source'].map(col => (
                         <th key={col || 'a'} className="text-left py-2.5 px-4 text-[11px] font-semibold uppercase text-muted-foreground tracking-wider">{col}</th>
@@ -996,9 +1047,9 @@ export function SLAManagementPage() {
           onRemoveHoliday={(h) => setDeleteConfirm({ type: 'holiday', id: h.holidayId, name: h.description || new Date(h.holidayDate).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) })}
         />
         <Card style={{ boxShadow: '0 1px 2px rgba(0,0,0,0.04), 0 3px 10px rgba(0,0,0,0.05)' }}>
-          <div className="overflow-x-auto">
+          <div className="overflow-x-auto overflow-y-auto max-h-[70vh]">
             <table className="w-full">
-              <thead>
+              <thead className="sticky top-0 z-10 [&_th]:bg-card">
                 <tr style={{ borderBottom: `1px solid ${isDark ? 'rgba(255,255,255,0.06)' : '#E2E8F0'}` }}>
                   {['#', 'Holiday', 'Date', 'Day', ''].map(col => (
                     <th key={col || 'a'} className="text-left py-3 px-5 text-[11px] font-semibold uppercase text-muted-foreground tracking-wider">{col}</th>
@@ -1038,9 +1089,9 @@ export function SLAManagementPage() {
             </div>
             <Button size="sm" onClick={() => setLeaveModal(true)} className="gap-2" style={{ background: 'linear-gradient(135deg, #B8962E 0%, #D4AF5A 100%)', color: '#0C1524' }}><Plus className="h-4 w-4" /> Add Leave</Button>
           </div>
-          <div className="overflow-x-auto">
+          <div className="overflow-x-auto overflow-y-auto max-h-[70vh]">
             <table className="w-full">
-              <thead>
+              <thead className="sticky top-0 z-10 [&_th]:bg-card">
                 <tr style={{ borderBottom: `1px solid ${isDark ? 'rgba(255,255,255,0.06)' : '#E2E8F0'}` }}>
                   {['#', 'Technician', 'From', 'To', 'Reason', 'Status', ''].map(col => (
                     <th key={col || 'a'} className="text-left py-3 px-5 text-[11px] font-semibold uppercase text-muted-foreground tracking-wider">{col}</th>
@@ -1115,6 +1166,7 @@ export function SLAManagementPage() {
       {tab === 'taxonomy' && <TaxonomyManagement onChanged={reloadData} />}
 
       {tab === 'businessunits' && <BusinessUnitsPage embedded />}
+      </div>
 
       {/* ──────────────── SLA Edit/Create Modal (Cat → SubCat → Item cascade) ──────────────── */}
       <Modal

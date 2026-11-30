@@ -59,6 +59,15 @@ public class AttachmentRepository : BaseRepository, IAttachmentRepository
         );
     }
 
+    public async Task<IEnumerable<string>> GetActiveAttachmentExtensionsAsync()
+    {
+        using var connection = CreateConnection();
+        return await connection.QueryAsync<string>(
+            "usp_Finance_AttachmentType_List",
+            commandType: CommandType.StoredProcedure
+        );
+    }
+
     public async Task<InboundAttachmentContent?> GetInboundAsync(int id)
     {
         using var connection = CreateConnection();

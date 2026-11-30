@@ -3,6 +3,7 @@ using TicketingSystem.API.Middleware;
 using TicketingSystem.API.Models.DTOs;
 using TicketingSystem.API.Models.Entities;
 using TicketingSystem.API.Repositories.Interfaces;
+using TicketingSystem.API.Services;
 using TicketingSystem.API.Services.Interfaces;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -19,13 +20,15 @@ public class TaskController : ControllerBase
     private readonly INotificationService _notify;
     private readonly IWorkOrderRepository _workOrders;
     private readonly IPermissionRepository _perms;
+    private readonly AttachmentPolicy _attachmentPolicy;
 
-    public TaskController(IFinanceTaskRepository repo, INotificationService notify, IWorkOrderRepository workOrders, IPermissionRepository perms)
+    public TaskController(IFinanceTaskRepository repo, INotificationService notify, IWorkOrderRepository workOrders, IPermissionRepository perms, AttachmentPolicy attachmentPolicy)
     {
         _repo = repo;
         _notify = notify;
         _workOrders = workOrders;
         _perms = perms;
+        _attachmentPolicy = attachmentPolicy;
     }
 
     // Closed (3) / Cancelled (602) tickets are locked: no tasks can be added.
@@ -238,6 +241,55 @@ public class TaskController : ControllerBase
         }));
     }
 
+    // Shared CSV shape for every task export (admin All-Tasks + personal My-Tasks).
+    private static readonly string[] TaskCsvHeaders =
+    {
+        "#", "Task ID", "Parent Ticket", "Task", "Assigned To", "Status", "Approval",
+        "Approver", "Reworked", "Rework Count", "Category", "Sub-Category", "Business Unit", "Section", "Mandatory", "Due Date", "Created", "Completed"
+    };
+    private static byte[] BuildTaskCsv(IEnumerable<FinanceTask> items)
+    {
+        var rows = items.Select((t, idx) => new object?[]
+        {
+            idx + 1, t.TaskId, t.ParentWorkOrderId, t.Title, t.AssignedToName, t.Status, t.ApprovalStatus,
+            t.ApproverName, t.WasReworked, t.ReworkCount, t.CategoryName, t.SubCategoryName, t.BusinessUnitName, t.SectionName,
+            t.IsMandatory, t.DueDate, t.CreatedDate, t.CompletedDate
+        });
+        return CsvExport.Build(TaskCsvHeaders, rows);
+    }
+
+    // GET /api/tasks/export — CSV of ALL admin tasks matching the filters (every row, not just
+    // the current page). Same filters as /tasks/all; server pulls all rows and streams a CSV.
+    [HttpGet("export")]
+    public async Task<IActionResult> Export(
+        [FromQuery] string? status, [FromQuery] string? search, [FromQuery] string? assigneeUserIds,
+        [FromQuery] string? buIds, [FromQuery] string? sectionIds,
+        [FromQuery] string? categoryNames, [FromQuery] string? subCategoryNames)
+    {
+        if (!IsAdmin()) return Forbid();
+        var (items, _) = await _repo.ListByAssigneeAsync(CurrentUserId(), status, search, 1, 1_000_000, scopeAll: true,
+            assigneeUserIds: assigneeUserIds, buIds: buIds, sectionIds: sectionIds,
+            categoryNames: categoryNames, subCategoryNames: subCategoryNames);
+        return File(BuildTaskCsv(items), "text/csv", $"tasks_{DateTime.Now:yyyy-MM-dd}.csv");
+    }
+
+    // GET /api/tasks/mine/export — CSV of the CURRENT user's assigned tasks (every filtered row).
+    // Personal (no admin gate): the repo scopes to the caller as assignee when scopeAll=false.
+    [HttpGet("mine/export")]
+    public async Task<IActionResult> MineExport([FromQuery] string? status, [FromQuery] string? search)
+    {
+        var (items, _) = await _repo.ListByAssigneeAsync(CurrentUserId(), status, search, 1, 1_000_000);
+        return File(BuildTaskCsv(items), "text/csv", $"my_tasks_{DateTime.Now:yyyy-MM-dd}.csv");
+    }
+
+    // GET /api/tasks/created-by-me/export — CSV of tasks the CURRENT user created (every filtered row).
+    [HttpGet("created-by-me/export")]
+    public async Task<IActionResult> CreatedByMeExport([FromQuery] string? status, [FromQuery] string? search)
+    {
+        var (items, _) = await _repo.ListByCreatorAsync(CurrentUserId(), status, search, 1, 1_000_000);
+        return File(BuildTaskCsv(items), "text/csv", $"my_created_tasks_{DateTime.Now:yyyy-MM-dd}.csv");
+    }
+
     // GET /api/tasks/pending-approval-all — ADMIN: every task awaiting approval (any approver).
     [HttpGet("pending-approval-all")]
     public async Task<ActionResult<ApiResponse<IEnumerable<FinanceTask>>>> PendingApprovalAll()
@@ -294,7 +346,7 @@ public class TaskController : ControllerBase
             return BadRequest(ApiResponse<bool>.Fail("A signed approval document is required to approve this task."));
         if (signedDocument != null)
         {
-            var err = ValidateUpload(signedDocument);
+            var err = await ValidateUploadAsync(signedDocument);
             if (err != null) return BadRequest(ApiResponse<bool>.Fail(err));
         }
         try
@@ -386,16 +438,10 @@ public class TaskController : ControllerBase
         return Ok(ApiResponse<IEnumerable<FinanceTaskAttachment>>.Ok(result));
     }
 
-    // POST /api/tasks/{id}/attachments — upload one or more files
-    private const long MaxFileSize = 300L * 1024 * 1024;
-    private static readonly HashSet<string> AllowedExtensions = new(StringComparer.OrdinalIgnoreCase)
-    {
-        ".pdf", ".doc", ".docx", ".xls", ".xlsx", ".ppt", ".pptx",
-        ".txt", ".csv", ".rtf", ".odt",
-        ".jpg", ".jpeg", ".png", ".gif", ".bmp", ".svg", ".webp",
-        ".zip", ".rar", ".7z",
-        ".msg", ".eml"
-    };
+    // POST /api/tasks/{id}/attachments — upload one or more files.
+    // Allowed types are DB-driven (dbo.Finance_AttachmentType) via AttachmentPolicy,
+    // shared with the ticket / resolution / conversation upload surfaces.
+    private const long MaxFileSize = AttachmentPolicy.MaxFileBytes;
 
     [HttpPost("{taskId}/attachments")]
     public async Task<ActionResult<ApiResponse<bool>>> UploadAttachments(long taskId, [FromForm] List<IFormFile> files)
@@ -404,19 +450,19 @@ public class TaskController : ControllerBase
             return BadRequest(ApiResponse<bool>.Fail("No files provided."));
         foreach (var f in files)
         {
-            var err = ValidateUpload(f);
+            var err = await ValidateUploadAsync(f);
             if (err != null) return BadRequest(ApiResponse<bool>.Fail(err));
         }
         foreach (var f in files) await SaveTaskFileAsync(taskId, f, "Completion");
         return Ok(ApiResponse<bool>.Ok(true, "Files uploaded."));
     }
 
-    // Validate one upload against the size cap + extension allowlist.
-    private static string? ValidateUpload(IFormFile f)
+    // Validate one upload against the size cap + the DB-driven extension allow-list.
+    private async Task<string?> ValidateUploadAsync(IFormFile f)
     {
         if (f.Length > MaxFileSize) return $"File '{f.FileName}' exceeds 300 MB.";
-        var ext = Path.GetExtension(f.FileName);
-        if (!AllowedExtensions.Contains(ext)) return $"File type '{ext}' is not allowed.";
+        if (!await _attachmentPolicy.IsAllowedAsync(f.FileName))
+            return $"File type '{Path.GetExtension(f.FileName)}' is not allowed.";
         return null;
     }
 

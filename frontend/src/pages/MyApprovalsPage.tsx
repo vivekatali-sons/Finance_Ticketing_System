@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router'
-import { ClipboardCheck, Clock, ExternalLink, Loader2, AlertTriangle, History } from 'lucide-react'
+import { ClipboardCheck, Clock, ExternalLink, Loader2, AlertTriangle, History, Search, Download } from 'lucide-react'
 import { Card } from '@/components/ui/card'
+import { Input } from '@/components/ui/input'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { cn, formatTicketId } from '@/lib/utils'
@@ -31,6 +32,7 @@ export function MyApprovalsPage() {
   const [acting, setActing] = useState<number | null>(null)
   const [actingTicket, setActingTicket] = useState<number | null>(null)
   const [decision, setDecision] = useState<{ task: FinanceTask; approved: boolean } | null>(null)
+  const [search, setSearch] = useState('')
   const isDark = useDarkMode()
   const navigate = useNavigate()
   const toast = useToast()
@@ -41,7 +43,8 @@ export function MyApprovalsPage() {
     try {
       if (tab === 'history') {
         // Everything THIS user has decided (approved / rejected), newest first.
-        const res = await taskService.approvalHistory({ approverUserId: user?.userId, pageSize: 200 })
+        // pageSize is lifted high so search + export cover the FULL history, not a page.
+        const res = await taskService.approvalHistory({ approverUserId: user?.userId, pageSize: 100000 })
         setHistory(res.data?.items || [])
       } else {
         // Both task approvals AND ticket-level (Send for Approval) requests awaiting me.
@@ -85,6 +88,48 @@ export function MyApprovalsPage() {
     } finally { setActing(null) }
   }
 
+  // Client-side search over the fully-loaded rows (pending returns all; history is loaded whole).
+  const q = search.trim().toLowerCase()
+  const taskMatch = (t: FinanceTask) => !q || [t.taskId, t.parentWorkOrderId, t.title, t.categoryName, t.itemName, t.assignedToName, t.parentTicketTitle, t.approvalStatus, t.approvalRemarks]
+    .some(v => v != null && String(v).toLowerCase().includes(q))
+  const ticketMatch = (a: PendingTicketApproval) => !q || [a.approvalId, a.workOrderId, a.ticketTitle, a.categoryName, a.requesterName]
+    .some(v => v != null && String(v).toLowerCase().includes(q))
+  const shownTasks = useMemo(() => tasks.filter(taskMatch), [tasks, q])
+  const shownTicketApprovals = useMemo(() => ticketApprovals.filter(ticketMatch), [ticketApprovals, q])
+  const shownHistory = useMemo(() => history.filter(taskMatch), [history, q])
+
+  // Export the CURRENT tab's shown rows to CSV (client-side — the rows are already the full set).
+  const csvCell = (v: unknown) => {
+    const s = v == null ? '' : String(v)
+    return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s
+  }
+  const download = (name: string, headers: string[], rows: unknown[][]) => {
+    const body = [headers, ...rows].map(r => r.map(csvCell).join(',')).join('\r\n')
+    const blob = new Blob(['﻿' + body], { type: 'text/csv;charset=utf-8' })
+    const url = URL.createObjectURL(blob); const a = document.createElement('a')
+    a.href = url; a.download = name; a.click(); URL.revokeObjectURL(url)
+  }
+  const handleExport = () => {
+    const today = new Date().toISOString().split('T')[0]
+    if (tab === 'history') {
+      if (shownHistory.length === 0) return
+      download(`my_approvals_history_${today}.csv`,
+        ['#', 'Task ID', 'Ticket', 'Task', 'Solver', 'Decision', 'Decided On', 'Remarks'],
+        shownHistory.map((t, i) => [i + 1, t.taskId, formatTicketId(t.parentWorkOrderId), t.title, t.assignedToName,
+          t.approvalStatus, t.approvalDate ? new Date(t.approvalDate).toLocaleString('en-GB') : '', t.approvalRemarks]))
+    } else {
+      const rows = [
+        ...shownTasks.map(t => ['Task', t.taskId, formatTicketId(t.parentWorkOrderId), t.title, t.categoryName, t.itemName, t.assignedToName, t.dueDate ? new Date(t.dueDate).toLocaleDateString('en-GB') : '']),
+        ...shownTicketApprovals.map(a => ['Ticket', '', formatTicketId(a.workOrderId), a.ticketTitle || '', a.categoryName, '', a.requesterName, a.dueDate ? new Date(a.dueDate).toLocaleDateString('en-GB') : '']),
+      ]
+      if (rows.length === 0) return
+      download(`my_approvals_pending_${today}.csv`,
+        ['Type', 'Task ID', 'Ticket', 'Item / Task', 'Category', 'Item', 'Completed by / Requester', 'Due'],
+        rows)
+    }
+  }
+  const exportCount = tab === 'history' ? shownHistory.length : shownTasks.length + shownTicketApprovals.length
+
   return (
     <div className="space-y-5">
       <div className="flex items-center justify-between flex-wrap gap-3">
@@ -107,11 +152,23 @@ export function MyApprovalsPage() {
         </div>
       </div>
 
+      {/* Toolbar: search + export (operate on the active tab's rows) */}
+      <div className="flex items-center gap-3 flex-wrap">
+        <div className="relative flex-1 min-w-[220px] max-w-md">
+          <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground/40" />
+          <Input placeholder="Search by task ID, ticket, title, category, solver…" value={search} onChange={e => setSearch(e.target.value)}
+            className="pl-10 h-9 text-[13px] rounded-lg shadow-sm" />
+        </div>
+        <span className="text-[12px] text-muted-foreground tabular-nums">{exportCount} {exportCount === 1 ? 'row' : 'rows'}</span>
+        <Button variant="outline" size="sm" onClick={handleExport} disabled={exportCount === 0}
+          className="h-9 gap-1.5 shrink-0 ml-auto"><Download className="h-3.5 w-3.5" /> Export</Button>
+      </div>
+
       {tab === 'history' ? (
       <Card style={{ boxShadow: '0 1px 2px rgba(0,0,0,0.04), 0 3px 10px rgba(0,0,0,0.05)' }}>
-        <div className="overflow-x-auto">
+        <div className="overflow-x-auto overflow-y-auto max-h-[70vh]">
           <table className="w-full">
-            <thead>
+            <thead className="sticky top-0 z-10 [&_th]:bg-card">
               <tr style={{ borderBottom: `1px solid ${isDark ? 'rgba(255,255,255,0.06)' : '#E2E8F0'}` }}>
                 {['#', 'Task ID', 'Ticket', 'Task', 'Solver', 'Decision', 'Decided On', 'Remarks'].map(col => (
                   <th key={col} className="text-left py-2.5 px-4 text-[10px] font-semibold uppercase text-muted-foreground tracking-wider first:pl-5">{col}</th>
@@ -119,7 +176,7 @@ export function MyApprovalsPage() {
               </tr>
             </thead>
             <tbody>
-              {history.map((t, i) => (
+              {shownHistory.map((t, i) => (
                 <tr key={t.taskId} className="transition-colors hover:bg-accent/20 cursor-pointer"
                   onClick={() => navigate(`/tickets/${t.parentWorkOrderId}`)}
                   style={{ borderBottom: `1px solid ${isDark ? 'rgba(255,255,255,0.03)' : '#F1F5F9'}`, backgroundColor: i % 2 === 1 ? (isDark ? 'rgba(255,255,255,0.01)' : '#FAFBFD') : 'transparent' }}>
@@ -133,10 +190,10 @@ export function MyApprovalsPage() {
                   <td className="py-3 px-4 text-[12px] text-muted-foreground max-w-[260px] truncate" title={t.approvalRemarks || ''}>{t.approvalRemarks || '-'}</td>
                 </tr>
               ))}
-              {!loading && history.length === 0 && (
+              {!loading && shownHistory.length === 0 && (
                 <tr><td colSpan={8} className="py-12 text-center text-[13px] text-muted-foreground">
                   <History className="h-8 w-8 mx-auto mb-2 text-muted-foreground/40" />
-                  You haven't approved or rejected anything yet.
+                  {q ? 'No decisions match your search.' : "You haven't approved or rejected anything yet."}
                 </td></tr>
               )}
               {loading && (<tr><td colSpan={8} className="py-10 text-center"><Loader2 className="h-5 w-5 animate-spin mx-auto text-muted-foreground" /></td></tr>)}
@@ -146,9 +203,9 @@ export function MyApprovalsPage() {
       </Card>
       ) : (
       <Card style={{ boxShadow: '0 1px 2px rgba(0,0,0,0.04), 0 3px 10px rgba(0,0,0,0.05)' }}>
-        <div className="overflow-x-auto">
+        <div className="overflow-x-auto overflow-y-auto max-h-[70vh]">
           <table className="w-full">
-            <thead>
+            <thead className="sticky top-0 z-10 [&_th]:bg-card">
               <tr style={{ borderBottom: `1px solid ${isDark ? 'rgba(255,255,255,0.06)' : '#E2E8F0'}` }}>
                 {['#', 'Task ID', 'Type', 'Item / Task', 'Ticket', 'Category / Item', 'Completed by', 'Due', ''].map(col => (
                   <th key={col || 'a'} className="text-left py-2.5 px-4 text-[10px] font-semibold uppercase text-muted-foreground tracking-wider first:pl-5">{col}</th>
@@ -156,7 +213,7 @@ export function MyApprovalsPage() {
               </tr>
             </thead>
             <tbody>
-              {tasks.map((t, i) => (
+              {shownTasks.map((t, i) => (
                 <tr key={t.taskId} className="transition-colors hover:bg-accent/20"
                   style={{ borderBottom: `1px solid ${isDark ? 'rgba(255,255,255,0.03)' : '#F1F5F9'}`, backgroundColor: i % 2 === 1 ? (isDark ? 'rgba(255,255,255,0.01)' : '#FAFBFD') : 'transparent' }}>
                   <td className="py-3 px-4 pl-5 text-[12px] text-muted-foreground/50 tabular-nums">{i + 1}</td>
@@ -196,10 +253,10 @@ export function MyApprovalsPage() {
                 </tr>
               ))}
               {/* Ticket-level approvals (Send for Approval) */}
-              {ticketApprovals.map((a, i) => (
+              {shownTicketApprovals.map((a, i) => (
                 <tr key={`tk-${a.approvalId}`} className="transition-colors hover:bg-accent/20"
-                  style={{ borderBottom: `1px solid ${isDark ? 'rgba(255,255,255,0.03)' : '#F1F5F9'}`, backgroundColor: (tasks.length + i) % 2 === 1 ? (isDark ? 'rgba(255,255,255,0.01)' : '#FAFBFD') : 'transparent' }}>
-                  <td className="py-3 px-4 pl-5 text-[12px] text-muted-foreground/50 tabular-nums">{tasks.length + i + 1}</td>
+                  style={{ borderBottom: `1px solid ${isDark ? 'rgba(255,255,255,0.03)' : '#F1F5F9'}`, backgroundColor: (shownTasks.length + i) % 2 === 1 ? (isDark ? 'rgba(255,255,255,0.01)' : '#FAFBFD') : 'transparent' }}>
+                  <td className="py-3 px-4 pl-5 text-[12px] text-muted-foreground/50 tabular-nums">{shownTasks.length + i + 1}</td>
                   <td className="py-3 px-4 text-[12px] text-muted-foreground/50">-</td>
                   <td className="py-3 px-4"><Badge variant="warning">Ticket</Badge></td>
                   <td className="py-3 px-4"><p className="text-[13px] font-medium text-foreground">{a.ticketTitle || `Ticket ${formatTicketId(a.workOrderId)}`}</p></td>
@@ -223,10 +280,10 @@ export function MyApprovalsPage() {
                   </td>
                 </tr>
               ))}
-              {!loading && tasks.length === 0 && ticketApprovals.length === 0 && (
+              {!loading && shownTasks.length === 0 && shownTicketApprovals.length === 0 && (
                 <tr><td colSpan={9} className="py-12 text-center text-[13px] text-muted-foreground">
                   <ClipboardCheck className="h-8 w-8 mx-auto mb-2 text-muted-foreground/40" />
-                  Nothing awaiting your approval.
+                  {q ? 'No pending approvals match your search.' : 'Nothing awaiting your approval.'}
                 </td></tr>
               )}
               {loading && (

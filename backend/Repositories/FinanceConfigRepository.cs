@@ -16,6 +16,17 @@ public class FinanceConfigRepository : BaseRepository, IFinanceConfigRepository
     public async Task<IEnumerable<TaskAssignmentRowDTO>> ListTaskAssignmentAsync()
         => await QueryAsync<TaskAssignmentRowDTO>("usp_Finance_TaskAssignment_List");
 
+    // Editable Task Assignment: set ONLY the assignee pool for ONE task row (one BU node; the
+    // item-wide cascade is opt-in via ApplyToAllBus). The SP enforces the never-blank rule (throws if the pool would be empty).
+    public async Task SetTaskAssigneesAsync(SetTaskAssigneesRequest req, int changedByUserId)
+        => await ExecuteAsync("usp_Finance_TaskAssignment_SetAssignees", new
+        {
+            req.SectionId, req.MainCat, req.SubCat, req.Item, req.TaskName,
+            req.PredefinedTaskId, req.ApplyToAllBus,
+            AssigneeIds = string.Join(",", req.AssigneeIds ?? new List<int>()),
+            ChangedByUserId = changedByUserId == 0 ? (int?)null : changedByUserId
+        });
+
     public async Task SetNodeAssigneeAsync(long taxonomyId, long? assigneeUserId, long? backupUserId)
         => await ExecuteAsync("usp_Finance_TaxonomyOverride_Set",
             new { TaxonomyId = taxonomyId, AssigneeUserId = assigneeUserId, BackupUserId = backupUserId });
@@ -74,13 +85,26 @@ public class FinanceConfigRepository : BaseRepository, IFinanceConfigRepository
         return rows.FirstOrDefault()?.SectionId ?? 0;
     }
 
-    public async Task AddTaxonomyNodeAsync(AddTaxonomyNodeRequest req, int changedByUserId)
-        => await ExecuteAsync("usp_Finance_Taxonomy_AddNode", new
+    public async Task<int> AddTaxonomyNodeAsync(AddTaxonomyNodeRequest req, int changedByUserId)
+    {
+        // Multi-BU: create the same node once per selected BU (distinct, ignoring 0s).
+        // Falls back to the single BusinessUnitId when no list is supplied.
+        var buIds = (req.BusinessUnitIds != null && req.BusinessUnitIds.Count > 0)
+            ? req.BusinessUnitIds.Where(x => x > 0).Distinct().ToList()
+            : new List<long> { req.BusinessUnitId };
+        var added = 0;
+        foreach (var buId in buIds)
         {
-            req.SectionId, req.BusinessUnitId, req.MainCatName, req.SubCatName, req.ItemName,
-            req.SlaDays, req.AttachmentsRequired,
-            ChangedByUserId = changedByUserId == 0 ? (int?)null : changedByUserId
-        });
+            await ExecuteAsync("usp_Finance_Taxonomy_AddNode", new
+            {
+                req.SectionId, BusinessUnitId = buId, req.MainCatName, req.SubCatName, req.ItemName,
+                req.SlaDays, req.AttachmentsRequired,
+                ChangedByUserId = changedByUserId == 0 ? (int?)null : changedByUserId
+            });
+            added++;
+        }
+        return added;
+    }
 
     public async Task<IEnumerable<TaxonomyNodeDTO>> BrowseTaxonomyAsync(int sectionId, string? mainCat, string? subCat)
         => await QueryAsync<TaxonomyNodeDTO>("usp_Finance_Taxonomy_Browse", new { SectionId = sectionId, MainCat = mainCat, SubCat = subCat });
@@ -110,7 +134,8 @@ public class FinanceConfigRepository : BaseRepository, IFinanceConfigRepository
         => await ExecuteAsync("usp_Finance_PredefinedTask_SetByItem", new
         {
             req.SectionId, req.MainCat, req.SubCat, req.Item, req.PrevTaskName, req.TaskName,
-            req.IsMandatory, req.AutoCreate, req.RequiresApproval, req.AttachmentsRequired, req.SlaDays, req.Priority,
+            req.IsMandatory, req.AutoCreate, req.RequiresApproval, req.AttachmentsRequired,
+            req.SlaDays, req.Priority, req.AssigneeIds,
             ChangedByUserId = changedByUserId == 0 ? (int?)null : changedByUserId
         });
 
@@ -132,6 +157,19 @@ public class FinanceConfigRepository : BaseRepository, IFinanceConfigRepository
         {
             req.SectionId, req.Level, req.MainCat, req.SubCat, req.Item, req.NewName, req.IsActive,
             req.AttachmentsRequired,
+            ChangedByUserId = changedByUserId == 0 ? (int?)null : changedByUserId
+        });
+
+    // Item-level task-approver pool (Edit Task modal). Any one of the pool can approve.
+    public async Task<IEnumerable<PersonLiteDTO>> ListNodeApproversByItemAsync(int sectionId, string mainCat, string subCat, string item)
+        => await QueryAsync<PersonLiteDTO>("usp_Finance_TaxonomyApprover_ListByItem",
+            new { SectionId = sectionId, MainCat = mainCat, SubCat = subCat, Item = item });
+
+    public async Task SetNodeApproversByItemAsync(SetNodeApproversByItemRequest req, int changedByUserId)
+        => await ExecuteAsync("usp_Finance_TaxonomyApprover_SetManyByItem", new
+        {
+            req.SectionId, req.MainCat, req.SubCat, req.Item,
+            UserIds = string.Join(",", req.UserIds ?? new List<int>()),
             ChangedByUserId = changedByUserId == 0 ? (int?)null : changedByUserId
         });
 }

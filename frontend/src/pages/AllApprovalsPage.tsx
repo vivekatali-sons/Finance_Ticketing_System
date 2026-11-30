@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router'
-import { ClipboardCheck, Check, XCircle, Loader2, Users, X, ExternalLink } from 'lucide-react'
+import { ClipboardCheck, Check, XCircle, Loader2, Users, X, ExternalLink, Download } from 'lucide-react'
 import { Card } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -129,6 +129,21 @@ export function AllApprovalsPage() {
   const hasFilters = !!q || types.length > 0 || items.length > 0 || pendingOn.length > 0 || assignedTo.length > 0 || raisedBy.length > 0
   const clearFilters = () => { setSearch(''); setTypes([]); setItems([]); setPendingOn([]); setAssignedTo([]); setRaisedBy([]) }
 
+  // Export the FULL filtered set (both endpoints are unpaged, so shown* already holds every
+  // matching row — no page cap). Task + ticket approvals merged into one CSV with a Type column.
+  const handleExport = () => {
+    const fmt = (d?: string | null) => d ? new Date(d).toLocaleString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : ''
+    const headers = ['Type', 'Ticket ID', 'Title / Item', 'Pending On', 'Assigned To', 'Raised By', 'Category', 'Created', 'Due Date']
+    const rows: (string | number)[][] = [
+      ...shownTasks.map(t => ['Task', t.parentWorkOrderId, t.title || '', t.approverName || '', t.assignedToName || '', t.createdByName || '', t.categoryName || '', fmt(t.createdDate), fmt(t.dueDate)]),
+      ...shownTicketApprovals.map(a => ['Ticket', a.workOrderId, a.ticketTitle || a.categoryName || '', a.approverName || '', a.assignedToName || '', a.requesterName || '', a.categoryName || '', fmt(a.createdOn), fmt(a.dueDate)]),
+    ]
+    const csv = '﻿' + [headers, ...rows].map(r => r.map(c => `"${String(c ?? '').replace(/"/g, '""')}"`).join(',')).join('\r\n')
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a'); a.href = url; a.download = `approvals_${new Date().toISOString().split('T')[0]}.csv`; a.click(); URL.revokeObjectURL(url)
+  }
+
   const pills: FilterPill[] = []
   if (types.length)      pills.push({ label: `Type: ${types.join(', ')}`, onClear: () => setTypes([]) })
   if (items.length)      pills.push({ label: `Item/Task: ${items.length === 1 ? items[0] : `${items.length} selected`}`, onClear: () => setItems([]) })
@@ -162,16 +177,21 @@ export function AllApprovalsPage() {
     sel ? (isDark ? 'rgba(212,175,90,0.08)' : '#FFFBEB') : i % 2 === 1 ? (isDark ? 'rgba(255,255,255,0.01)' : '#FAFBFD') : 'transparent'
 
   return (
-    <div className="space-y-5">
-      <div>
-        <h1 className="text-[22px] font-semibold text-foreground tracking-tight">All Approvals</h1>
-        <p className="text-[13px] text-muted-foreground mt-0.5">
-          Every approval pending across the organisation, who it is waiting on, and who the work is assigned to.
-          {loadedTotal > 0 && ` Showing ${total} of ${loadedTotal} pending.`}
-        </p>
+    <div className="flex flex-col gap-5 min-h-0 h-[calc(100vh-6rem)] sm:h-[calc(100vh-7rem)]">
+      <div className="shrink-0 flex items-start justify-between gap-3">
+        <div>
+          <h1 className="text-[22px] font-semibold text-foreground tracking-tight">All Approvals</h1>
+          <p className="text-[13px] text-muted-foreground mt-0.5">
+            Every approval pending across the organisation, who it is waiting on, and who the work is assigned to.
+            {loadedTotal > 0 && ` Showing ${total} of ${loadedTotal} pending.`}
+          </p>
+        </div>
+        <Button variant="outline" size="sm" className="h-9 text-[13px] gap-2 shrink-0" onClick={handleExport} disabled={total === 0}>
+          <Download className="h-3.5 w-3.5" /> Export
+        </Button>
       </div>
 
-      <FilterPanel
+      <div className="shrink-0"><FilterPanel
         search={search}
         onSearchChange={setSearch}
         searchPlaceholder="Search by ticket, task, category or person..."
@@ -195,12 +215,12 @@ export function AllApprovalsPage() {
         <div className="w-[200px]">
           <MultiSelect values={raisedBy} onChange={setRaisedBy} options={raisedByOptions} placeholder="All Raised By" searchable />
         </div>
-      </FilterPanel>
+      </FilterPanel></div>
 
-      <Card className="overflow-hidden" style={{ boxShadow: '0 1px 2px rgba(0,0,0,0.04), 0 3px 10px rgba(0,0,0,0.05)' }}>
-        <div className="overflow-x-auto">
+      <Card className="flex-1 min-h-0 flex flex-col overflow-hidden" style={{ boxShadow: '0 1px 2px rgba(0,0,0,0.04), 0 3px 10px rgba(0,0,0,0.05)' }}>
+        <div className="flex-1 min-h-0 overflow-auto">
           <table className="w-full min-w-[1220px]">
-            <thead>
+            <thead className="sticky top-0 z-10 [&_th]:bg-card">
               <tr style={{ borderBottom: `1px solid ${isDark ? 'rgba(255,255,255,0.06)' : '#E2E8F0'}` }}>
                 <th className="py-2.5 px-4 pl-5 w-10">
                   <input type="checkbox" checked={allChecked} onChange={toggleAll} className="cursor-pointer" aria-label="Select all" />

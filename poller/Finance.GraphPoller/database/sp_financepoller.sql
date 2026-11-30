@@ -176,6 +176,10 @@ AS
 BEGIN
     SET NOCOUNT ON;
     DECLARE @goLive DATETIME = '2026-07-07T13:00:00';
+    -- Hard legacy cutoff: nothing about a pre-2026 ticket (FY2023/24/25 migrated records)
+    -- may EVER be emailed, even if that ticket is still technically open. Those are dead
+    -- history; notifying on them reads as old-system spam to the recipient.
+    DECLARE @legacyCutoff DATETIME = '2026-01-01T00:00:00';
 
     -- LOOP BREAKER. Retire anything addressed to a system mailbox BEFORE it can be claimed.
     -- Cancel rather than skip, so suppressed rows cannot accumulate as permanently 'queued'.
@@ -186,6 +190,22 @@ BEGIN
       AND EXISTS (SELECT 1 FROM dbo.Finance_EmailSuppressedRecipient d
                   WHERE d.IsActive = 1 AND LOWER(ob.toEmail) LIKE d.Pattern);
 
+    -- SCHEDULED BACKLOG release. Notifications that failed during the Auto-Submitted header
+    -- incident (2026-07-16) are parked as status='scheduled'. After the release time they are
+    -- metered back into 'queued' a few per tick, so the catch-up trickles out over the morning
+    -- instead of blasting at once. retryCount is reset (they sit at the cap).
+    DECLARE @release DATETIME = TRY_CONVERT(DATETIME,
+        (SELECT TOP 1 SettingValue FROM dbo.Finance_PollerSetting WHERE SettingKey='OutboxScheduledReleaseUtc'));
+    IF @release IS NOT NULL AND SYSUTCDATETIME() >= @release
+    BEGIN
+        DECLARE @schedBatch INT = TRY_CONVERT(INT, (SELECT TOP 1 SettingValue FROM dbo.Finance_PollerSetting WHERE SettingKey='OutboxScheduledBatchSize'));
+        IF @schedBatch IS NULL OR @schedBatch < 1 SET @schedBatch = 2;
+        ;WITH nextBatch AS (
+            SELECT TOP (@schedBatch) * FROM dbo.Finance_EmailOutbox WITH (ROWLOCK, READPAST, UPDLOCK)
+            WHERE status='scheduled' ORDER BY id ASC)
+        UPDATE nextBatch SET status='queued', retryCount=0, updatedAt=SYSUTCDATETIME();
+    END
+
     ;WITH claimed AS (
         SELECT TOP (@batchSize) ob.*
         FROM dbo.Finance_EmailOutbox ob WITH (ROWLOCK, READPAST, UPDLOCK)
@@ -195,8 +215,24 @@ BEGIN
                           WHERE d.IsActive = 1 AND LOWER(ob.toEmail) LIKE d.Pattern)
           AND EXISTS (SELECT 1 FROM dbo.WorkOrder w
                       WHERE w.WORKORDERID = ob.workOrderId
-                        AND w.CREATEDTIME >= @goLive
-                        AND NOT (w.STATUSID IN (3,4,602) AND ob.mode IN ('ack','TicketCreated','TicketAssigned')))
+                        AND (
+                              -- (a) Post-go-live tickets: unchanged. Everything sends except a
+                              --     terminal ticket's create/assign acknowledgements.
+                              ( w.CREATEDTIME >= @goLive
+                                AND NOT (w.STATUSID IN (3,4,602) AND ob.mode IN ('ack','TicketCreated','TicketAssigned')) )
+                              OR
+                              -- (b) Pre-go-live tickets that are STILL OPEN: the go-live floor was
+                              --     meant to mute the OLD backlog, not real work happening now. So a
+                              --     fresh workflow notification (approval / reply / task + assignment
+                              --     event) on a still-open old ticket must still send. Old closure
+                              --     notices (TicketClosed/Cancelled/Resolved) are NOT listed here, so
+                              --     they stay suppressed and never spam.
+                              ( w.STATUSID NOT IN (3,4,602)
+                                AND w.CREATEDTIME >= @legacyCutoff   -- never FY2023/24/25 legacy records
+                                AND ob.mode IN ('ApprovalRequired','Request_approval','ConversationReply',
+                                                'TaskAssigned','TaskRejected','TaskOnHold','TaskApproved',
+                                                'AllTasksCompleted','TicketAssigned','TicketReassigned') )
+                            ))
         ORDER BY ob.id ASC
     )
     UPDATE claimed
@@ -843,7 +879,16 @@ BEGIN
     DECLARE @matchReqId BIGINT =
         (SELECT TOP 1 RequesterId FROM dbo.Requester WHERE Email_Address = @fromEmail ORDER BY RequesterId);
     DECLARE @existingWOID BIGINT = NULL;
-    IF @fromEmail IS NOT NULL AND LEN(@fromEmail) > 0
+    -- Automated senders (e.g. Oracle Fusion invoice notifications) reuse ONE subject for every
+    -- distinct invoice; the same-subject merge below would otherwise collapse them all onto one
+    -- ticket. Senders matched by Finance_PollerSetting 'NoSubjectMergeSenders' bypass the merge so
+    -- each email opens its own ticket. graphMessageId dedup (top of SP) still blocks true re-fetches.
+    DECLARE @noMerge NVARCHAR(MAX) = LOWER(ISNULL((SELECT TOP 1 SettingValue FROM dbo.Finance_PollerSetting WHERE SettingKey = 'NoSubjectMergeSenders'), ''));
+    DECLARE @skipMerge BIT = CASE WHEN @noMerge <> '' AND EXISTS (
+        SELECT 1 FROM STRING_SPLIT(@noMerge, ',') s
+        WHERE LTRIM(RTRIM(s.value)) <> '' AND LOWER(ISNULL(@fromEmail, '')) LIKE '%' + LTRIM(RTRIM(s.value)) + '%'
+    ) THEN 1 ELSE 0 END;
+    IF @skipMerge = 0 AND @fromEmail IS NOT NULL AND LEN(@fromEmail) > 0
         SELECT TOP 1 @existingWOID = w.WORKORDERID
         FROM dbo.WorkOrder w
         WHERE w.STATUSID NOT IN (3, 4, 602)

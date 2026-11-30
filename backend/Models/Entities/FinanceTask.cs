@@ -54,6 +54,11 @@ public class FinanceTask
     public string? ApprovalRemarks { get; set; }
     public DateTime? ApprovalDate { get; set; }
     public string? CompletionRemarks { get; set; }
+
+    // Rework tracking: set when a task is completed again after having been rejected
+    // (reject -> rework -> re-approve). Surfaced in the task/approval reports.
+    public bool WasReworked { get; set; }
+    public int ReworkCount { get; set; }
 }
 
 public class FinanceTaskAttachment

@@ -117,6 +117,21 @@ public class FinanceConfigAdminController : ControllerBase
         return Ok(ApiResponse<bool>.Ok(true, "Approver added"));
     }
 
+    // GET /approvers/by-item — the task-approver pool for an item (Edit Task modal, all BUs).
+    [HttpGet("approvers/by-item")]
+    public async Task<ActionResult<ApiResponse<IEnumerable<PersonLiteDTO>>>> ApproversByItem(
+        [FromQuery] int sectionId, [FromQuery] string mainCat, [FromQuery] string subCat, [FromQuery] string item)
+        => Ok(ApiResponse<IEnumerable<PersonLiteDTO>>.Ok(
+            await _repo.ListNodeApproversByItemAsync(sectionId, mainCat ?? "", subCat ?? "", item ?? "")));
+
+    // POST /approvers/by-item/set-many — replace an item's whole task-approver pool (any one approves).
+    [HttpPost("approvers/by-item/set-many")]
+    public async Task<ActionResult<ApiResponse<bool>>> SetApproversByItem([FromBody] SetNodeApproversByItemRequest req)
+    {
+        await _repo.SetNodeApproversByItemAsync(req, CurrentUserId());
+        return Ok(ApiResponse<bool>.Ok(true, "Approvers updated"));
+    }
+
     [HttpPost("approvers/node/remove")]
     public async Task<ActionResult<ApiResponse<bool>>> RemoveNodeApprover([FromBody] NodeApproverMemberRequest req)
     {
@@ -174,8 +189,8 @@ public class FinanceConfigAdminController : ControllerBase
     [HttpPost("taxonomy/add")]
     public async Task<ActionResult<ApiResponse<bool>>> AddTaxonomyNode([FromBody] AddTaxonomyNodeRequest req)
     {
-        await _repo.AddTaxonomyNodeAsync(req, CurrentUserId());
-        return Ok(ApiResponse<bool>.Ok(true, "Added to taxonomy"));
+        var count = await _repo.AddTaxonomyNodeAsync(req, CurrentUserId());
+        return Ok(ApiResponse<bool>.Ok(true, count > 1 ? $"Added to taxonomy for {count} business units" : "Added to taxonomy"));
     }
 
     [HttpGet("taxonomy/browse")]

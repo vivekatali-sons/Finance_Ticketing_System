@@ -146,8 +146,8 @@ export function BusinessUnitsPage({ embedded = false }: { embedded?: boolean }) 
   const formValid = form.name.trim().length > 0
 
   return (
-    <div className="space-y-5">
-      <div className="flex items-center justify-between flex-wrap gap-3">
+    <div className={`flex flex-col gap-5 min-h-0 ${embedded ? 'h-full' : 'h-[calc(100vh-6rem)] sm:h-[calc(100vh-7rem)]'}`}>
+      <div className="shrink-0 flex items-center justify-between flex-wrap gap-3">
         <div>
           {!embedded && <h1 className="text-[22px] font-semibold text-foreground tracking-tight">Business Units</h1>}
           <p className="text-[13px] text-muted-foreground mt-0.5">
@@ -163,7 +163,7 @@ export function BusinessUnitsPage({ embedded = false }: { embedded?: boolean }) 
         </Button>
       </div>
 
-      <div className="flex items-center gap-3 flex-wrap">
+      <div className="shrink-0 flex items-center gap-3 flex-wrap">
         <div className="relative flex-1 min-w-[200px] max-w-[320px]">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground/40" />
           <Input
@@ -175,10 +175,10 @@ export function BusinessUnitsPage({ embedded = false }: { embedded?: boolean }) 
         </div>
       </div>
 
-      <Card style={{ boxShadow: '0 1px 2px rgba(0,0,0,0.04), 0 3px 10px rgba(0,0,0,0.05)' }}>
-        <div className="overflow-x-auto">
+      <Card className="flex-1 min-h-0 flex flex-col overflow-hidden" style={{ boxShadow: '0 1px 2px rgba(0,0,0,0.04), 0 3px 10px rgba(0,0,0,0.05)' }}>
+        <div className="flex-1 min-h-0 overflow-auto">
           <table className="w-full">
-            <thead>
+            <thead className="sticky top-0 z-10 [&_th]:bg-card">
               <tr style={{ borderBottom: `1px solid ${isDark ? 'rgba(255,255,255,0.06)' : '#E2E8F0'}` }}>
                 {['#', 'Code', 'Business Unit', 'Status', ''].map(col => (
                   <th key={col || 'a'} className="text-left py-2.5 px-4 text-[10px] font-semibold uppercase text-muted-foreground tracking-wider first:pl-5">
@@ -259,7 +259,7 @@ export function BusinessUnitsPage({ embedded = false }: { embedded?: boolean }) 
             </tbody>
           </table>
         </div>
-        <div className="px-5 py-3 text-[12px] text-muted-foreground" style={{ borderTop: `1px solid ${isDark ? 'rgba(255,255,255,0.06)' : '#E2E8F0'}` }}>
+        <div className="shrink-0 px-5 py-3 text-[12px] text-muted-foreground" style={{ borderTop: `1px solid ${isDark ? 'rgba(255,255,255,0.06)' : '#E2E8F0'}` }}>
           {filtered.length} of {bus.length}
         </div>
       </Card>

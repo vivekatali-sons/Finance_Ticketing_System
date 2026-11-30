@@ -29,11 +29,10 @@ import { Avatar } from '@/components/ui/avatar'
 import { MultiSelect } from '@/components/ui/multi-select'
 import { AnimatedNumber } from '@/components/ui/AnimatedNumber'
 import { cn, formatTicketId } from '@/lib/utils'
-import { ticketService } from '@/services/ticketService'
-import { api, apiUrl } from '@/services/api'
+import { ticketService, buildWorkOrderQuery } from '@/services/ticketService'
+import { api, apiUrl, downloadAuthenticated } from '@/services/api'
 import { useToast } from '@/components/ui/toast'
 import { useAuth } from '@/context/AuthContext'
-import { formatDate as fmtDate } from '@/lib/datetime'
 import type { WorkOrderListItem } from '@/types'
 
 // Status pill config — icons + colours mirror the KPI cards above the table
@@ -68,11 +67,6 @@ const PRIORITY_CONFIG: Record<string, { color: string; label: string }> = {
 
 function cleanPriority(name: string) { return name?.replace(/^\d+\.\s*/, '') || name }
 
-// Always render in Asia/Dubai (GST). Centralized helper handles the +04:00
-// offset for backend strings without TZ markers (GETDATE() values).
-function formatDate(date: string) {
-  return fmtDate(date) || ''
-}
 // Compact list date + time, identical to the Created column e.g. "01 Jun at 8:41 am".
 function fmtCompact(date?: string) {
   return date ? new Date(date).toLocaleString('en-GB', { day: '2-digit', month: 'short', hour: 'numeric', minute: '2-digit', hour12: true }) : ''
@@ -340,21 +334,6 @@ export function TicketListPage({ unassignedOnly = false }: { unassignedOnly?: bo
     technicianName: 'Technician', createdDate: 'CreatedDate', dueDate: 'DueDate',
   }
 
-  const handleExport = () => {
-    const headers = ['#', 'Ticket ID', 'Title', 'Requester', 'Status', 'Priority', 'Category', 'Assigned To', 'Created', 'Due Date']
-    const rows = filteredTickets.map((t, i) => [
-      i + 1, t.workOrderId, t.title, t.requesterName, t.statusName,
-      cleanPriority(t.priorityName), t.categoryName, t.technicianName || 'Unassigned',
-      formatDate(t.createdDate), t.dueDate ? formatDate(t.dueDate) : ''
-    ])
-    const csv = [headers, ...rows].map(r => r.map(c => `"${String(c).replace(/"/g, '""')}"`).join(',')).join('\n')
-    const blob = new Blob([csv], { type: 'text/csv' })
-    const url = URL.createObjectURL(blob)
-    const a = document.createElement('a')
-    a.href = url; a.download = `tickets_${new Date().toISOString().split('T')[0]}.csv`
-    a.click(); URL.revokeObjectURL(url)
-  }
-
   // Read drill-down params from URL
   const urlStatusId = searchParams.get('statusId')
   const urlPriorityId = searchParams.get('priorityId')
@@ -410,6 +389,39 @@ export function TicketListPage({ unassignedOnly = false }: { unassignedOnly?: bo
   const effectivePendingOnly  = urlPendingOnly === 'true' || activeCard === 'open' || undefined
   const effectiveDateFrom     = urlCreatedDateFrom || dateFrom || undefined
   const effectiveDateTo       = urlCreatedDateTo   || dateTo   || undefined
+
+  // Server-side export: send the SAME filters as the list to /workorders/export, which
+  // returns EVERY matching row as CSV (not just the current page). Fixes the 100-row cap.
+  const [exporting, setExporting] = useState(false)
+  const handleExport = async () => {
+    setExporting(true)
+    try {
+      const query = buildWorkOrderQuery({
+        page: 1, pageSize: 100000,
+        unassignedOnly: unassignedOnly || urlUnassignedOnly === 'true' || statusHasUnassigned || undefined,
+        searchTerm: debouncedSearch || undefined,
+        statusIds: effectiveStatusIds.length ? effectiveStatusIds : undefined,
+        priorityIds: effectivePriorityIds.length ? effectivePriorityIds : undefined,
+        categoryIds: effectiveCategoryIds.length ? effectiveCategoryIds : undefined,
+        technicianIds: effectiveTechnicianIds.length ? effectiveTechnicianIds : undefined,
+        businessUnitIds: activeBuIds.length ? activeBuIds.map(Number) : undefined,
+        sectionIds: activeSectionIds.length ? activeSectionIds.map(Number) : (urlSectionIds ? urlSectionIds.split(',').map(Number) : undefined),
+        subCategoryNames: activeSubCategoryNames.length ? activeSubCategoryNames.map(String) : undefined,
+        createdByNames: activeCreatedByNames.length ? activeCreatedByNames.map(String) : undefined,
+        dueDateFrom: dueDateFrom || undefined,
+        dueDateTo: dueDateTo || undefined,
+        overdue: effectiveOverdue,
+        slaBreached: urlSlaBreached === 'true' || undefined,
+        pendingOnly: effectivePendingOnly,
+        createdById: urlCreatedById ? Number(urlCreatedById) : undefined,
+        assignedToMe: urlAssignedToMe === 'true' || undefined,
+        createdDateFrom: effectiveDateFrom,
+        createdDateTo: effectiveDateTo,
+      })
+      await downloadAuthenticated(`/workorders/export?${query}`, `tickets_${new Date().toISOString().split('T')[0]}.csv`)
+    } catch { toast.error('Export failed') }
+    finally { setExporting(false) }
+  }
 
   useEffect(() => {
     if (!ready) return   // wait for restored filters → one fetch with the right params
@@ -571,9 +583,9 @@ export function TicketListPage({ unassignedOnly = false }: { unassignedOnly?: bo
   // the FULL result set — no client-side re-sort of the current page.
 
   return (
-    <div className="space-y-5">
+    <div className="flex flex-col gap-5 min-h-0 h-[calc(100vh-6rem)] sm:h-[calc(100vh-7rem)]">
       {/* Header */}
-      <div className="flex items-center justify-between flex-wrap gap-3">
+      <div className="shrink-0 flex items-center justify-between flex-wrap gap-3">
         <div>
           <h1 className="text-[18px] sm:text-[22px] font-semibold text-foreground tracking-tight">
             {unassignedOnly ? 'Unassigned Tickets' : 'All Tickets'}
@@ -601,7 +613,7 @@ export function TicketListPage({ unassignedOnly = false }: { unassignedOnly?: bo
           for Finance (auto-assignment matrix routes tickets directly to the
           right team; an Unassigned bucket isn't a primary workflow here).
           Unassigned-mode page keeps its own 5-card set. */}
-      <div className={cn('grid gap-2 sm:gap-3', unassignedOnly ? 'grid-cols-3 sm:grid-cols-5' : 'grid-cols-3 sm:grid-cols-6')}>
+      <div className={cn('shrink-0 grid gap-2 sm:gap-3', unassignedOnly ? 'grid-cols-3 sm:grid-cols-5' : 'grid-cols-3 sm:grid-cols-6')}>
         {(unassignedOnly ? [
           // Icons chosen to read at a glance: UserPlus=pending assignment,
           // Flag=priority, Sunrise=fresh today, CalendarRange=7-day window,
@@ -678,7 +690,7 @@ export function TicketListPage({ unassignedOnly = false }: { unassignedOnly?: bo
       </div>
 
       {/* Filters — collapsible advanced row keeps the toolbar lean by default */}
-      <Card className="px-3 py-3 sm:px-5 sm:py-4" style={{ boxShadow: '0 1px 3px rgba(0,0,0,0.04), 0 4px 12px rgba(0,0,0,0.03)' }}>
+      <Card className="shrink-0 px-3 py-3 sm:px-5 sm:py-4" style={{ boxShadow: '0 1px 3px rgba(0,0,0,0.04), 0 4px 12px rgba(0,0,0,0.03)' }}>
         <div className="flex items-center gap-2 sm:gap-3">
           <div className="relative flex-[7] min-w-0">
             <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground/40" />
@@ -707,8 +719,8 @@ export function TicketListPage({ unassignedOnly = false }: { unassignedOnly?: bo
             <span className="hidden sm:inline">Filters</span>
             <ChevronDown className={cn('h-3.5 w-3.5 transition-transform', showFilters && 'rotate-180')} />
           </Button>
-          <Button variant="outline" size="sm" className="h-9 text-[13px] gap-2 shadow-sm shrink-0" onClick={handleExport} disabled={loading || filteredTickets.length === 0}>
-            <Download className="h-3.5 w-3.5" /> Export
+          <Button variant="outline" size="sm" className="h-9 text-[13px] gap-2 shadow-sm shrink-0" onClick={handleExport} disabled={exporting || loading || totalCount === 0}>
+            <Download className="h-3.5 w-3.5" /> {exporting ? 'Exporting…' : 'Export'}
           </Button>
         </div>
 
@@ -870,10 +882,10 @@ export function TicketListPage({ unassignedOnly = false }: { unassignedOnly?: bo
       })()}
 
       {/* Table */}
-      <Card className="overflow-hidden" style={{ boxShadow: '0 1px 2px rgba(0,0,0,0.04), 0 3px 10px rgba(0,0,0,0.05)' }}>
-        <div className="overflow-x-auto">
+      <Card className="flex-1 min-h-0 flex flex-col overflow-hidden" style={{ boxShadow: '0 1px 2px rgba(0,0,0,0.04), 0 3px 10px rgba(0,0,0,0.05)' }}>
+        <div className="flex-1 min-h-0 overflow-auto">
           <table className="w-full min-w-[1560px]">
-            <thead>
+            <thead className="sticky top-0 z-10 [&_th]:bg-card">
               <tr style={{ borderBottom: `1px solid ${isDark ? 'rgba(255,255,255,0.06)' : '#E2E8F0'}` }}>
                 {isAdmin && !unassignedOnly && (
                   <th className="py-2.5 px-2 pl-4 w-8">
@@ -1128,7 +1140,7 @@ export function TicketListPage({ unassignedOnly = false }: { unassignedOnly?: bo
 
         {/* Pagination */}
         {filteredTickets.length > 0 && (
-          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 px-4 sm:px-5 py-3" style={{ borderTop: `1px solid ${isDark ? 'rgba(255,255,255,0.06)' : '#E2E8F0'}` }}>
+          <div className="shrink-0 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 px-4 sm:px-5 py-3" style={{ borderTop: `1px solid ${isDark ? 'rgba(255,255,255,0.06)' : '#E2E8F0'}` }}>
             <span className="text-[12px] text-muted-foreground tabular-nums">
               {filteredTickets.length} / {totalCount.toLocaleString()} ticket{totalCount !== 1 ? 's' : ''}
             </span>

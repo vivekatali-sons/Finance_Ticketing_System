@@ -236,12 +236,15 @@ public sealed class OutboxWorker : BackgroundService
         // system that cannot tell will open a ticket for each one, reply to us, and we open a
         // ticket for that reply, forever. That is exactly what happened with HR's ServiceDesk
         // on 2026-07-10. The recipient denylist contains the blast; these headers are the cure.
-        //   * Auto-Submitted (RFC 3834) is what other ITSM tools actually check.
         //   * X-Auto-Response-Suppress is what Exchange/Outlook honours for OOF + auto-replies.
+        //   * X-Auto-Submitted mirrors RFC 3834 Auto-Submitted in x- form.
         //   * X-Loop lets a future us recognise our own mail coming back.
+        // NOTE: Graph sendMail ONLY accepts custom headers whose name starts with "x-". The bare
+        // RFC 3834 "Auto-Submitted" header was REJECTED by Graph ("should start with 'x'"), which
+        // failed EVERY outbound email (incl. requester acknowledgements) for 4 days. Never re-add
+        // a non-x- custom header here; the recipient denylist is the real loop protection anyway.
         var headers = new List<InternetMessageHeader>
         {
-            new() { Name = "Auto-Submitted",            Value = "auto-generated" },
             new() { Name = "X-Auto-Response-Suppress",  Value = "All" },
             new() { Name = "X-Auto-Submitted",          Value = "auto-generated" },
             new() { Name = "X-Loop",                    Value = _graphFactory.Mailbox },
@@ -257,7 +260,11 @@ public sealed class OutboxWorker : BackgroundService
         }
         message.InternetMessageHeaders = headers;
 
-        var request = new SendMailPostRequestBody { Message = message, SaveToSentItems = true };
+        // SaveToSentItems=false: do NOT keep a copy in the mailbox Sent Items. Every outbound
+        // notification otherwise leaves a copy there, and that is what filled fss@ to its quota
+        // (blocking delta sync + sendMail — the whole email outage). The DB outbox already keeps
+        // the 'sent' audit trail, so nothing is lost. Combined with the weekly MailboxCleanupWorker.
+        var request = new SendMailPostRequestBody { Message = message, SaveToSentItems = false };
 
         try
         {
@@ -273,7 +280,7 @@ public sealed class OutboxWorker : BackgroundService
                 .Where(h => h.Name != null && h.Name.StartsWith("x-", StringComparison.OrdinalIgnoreCase))
                 .ToList();
             await _graphFactory.Client.Users[_graphFactory.Mailbox].SendMail.PostAsync(
-                new SendMailPostRequestBody { Message = message, SaveToSentItems = true }, cancellationToken: ct);
+                new SendMailPostRequestBody { Message = message, SaveToSentItems = false }, cancellationToken: ct);
         }
 
         // Graph's sendMail doesn't return the new messageId synchronously.
@@ -298,6 +305,7 @@ public sealed class OutboxWorker : BackgroundService
             && (m.Contains("invalid", StringComparison.OrdinalIgnoreCase)
              || m.Contains("not allowed", StringComparison.OrdinalIgnoreCase)
              || m.Contains("unsupported", StringComparison.OrdinalIgnoreCase)
+             || m.Contains("should start with", StringComparison.OrdinalIgnoreCase)   // Graph: "header ... should start with 'x'"
              || m.Contains("ErrorInvalidParameter", StringComparison.OrdinalIgnoreCase));
     }
 }

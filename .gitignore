@@ -20,6 +20,12 @@ poller/**/.env
 # Backend secrets (prod DB password, EDP/JWT secrets) — keep OUT of git
 backend/appsettings.Production.json
 
+# ALL appsettings + env files — never commit any of them (config/secrets stay out of git)
+**/appsettings.json
+**/appsettings.*.json
+**/.env
+**/.env.*
+
 # IDE
 .vs/
 .vscode/

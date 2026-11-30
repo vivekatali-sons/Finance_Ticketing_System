@@ -1,8 +1,9 @@
 import { useState } from 'react'
-import { X, Loader2, Check, Paperclip } from 'lucide-react'
+import { X, Loader2, Check } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
+import { AttachmentDropzone } from '@/components/ui/attachment-dropzone'
 import { useBodyScrollLock } from '@/hooks/useBodyScrollLock'
 import { useDarkMode } from '@/hooks/useDarkMode'
 
@@ -41,21 +42,7 @@ export function CompleteTaskModal({ taskTitle, submitting, onConfirm, onClose, t
           </div>
           <div>
             <Label>Attachment (optional)</Label>
-            <label className="flex items-center justify-center gap-2 rounded-lg border border-dashed py-3 cursor-pointer hover:border-gold/40 hover:bg-gold/5 transition-colors">
-              <Paperclip className="h-4 w-4 text-muted-foreground/60" />
-              <span className="text-[12px] text-muted-foreground">{files.length === 0 ? 'Click to attach files' : `${files.length} file(s) selected`}</span>
-              <input type="file" multiple className="hidden" onChange={e => { if (e.target.files) setFiles(prev => [...prev, ...Array.from(e.target.files!)]) }} />
-            </label>
-            {files.length > 0 && (
-              <div className="mt-2 space-y-1">
-                {files.map((f, i) => (
-                  <div key={i} className="flex items-center gap-2 text-[12px] text-foreground">
-                    <span className="flex-1 truncate">{f.name}</span>
-                    <button onClick={() => setFiles(p => p.filter((_, j) => j !== i))} className="text-muted-foreground hover:text-destructive cursor-pointer"><X className="h-3 w-3" /></button>
-                  </div>
-                ))}
-              </div>
-            )}
+            <AttachmentDropzone files={files} onFilesChange={setFiles} compact />
           </div>
         </div>
         <div className="flex justify-end gap-2 px-5 py-3 border-t" style={{ borderColor: isDark ? 'rgba(255,255,255,0.06)' : '#E2E8F0' }}>

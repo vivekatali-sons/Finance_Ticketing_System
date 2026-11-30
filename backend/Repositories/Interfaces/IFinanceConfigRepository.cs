@@ -7,6 +7,7 @@ public interface IFinanceConfigRepository
 {
     Task<IEnumerable<AssignmentMatrixRowDTO>> ListAssignmentMatrixAsync(int? sectionId, long? businessUnitId, string? search);
     Task<IEnumerable<TaskAssignmentRowDTO>> ListTaskAssignmentAsync();
+    Task SetTaskAssigneesAsync(SetTaskAssigneesRequest req, int changedByUserId);
     Task SetNodeAssigneeAsync(long taxonomyId, long? assigneeUserId, long? backupUserId);
     Task SetBuAssigneeAsync(int sectionId, long businessUnitId, long? primaryUserId, long? backupUserId);
     Task AddPoolMemberAsync(long taxonomyId, int userId);
@@ -28,7 +29,7 @@ public interface IFinanceConfigRepository
     // Per-section "Allowed BUs" allowlist (drives Create Ticket section visibility).
     Task<IEnumerable<SectionBuDTO>> ListSectionBUsAsync(int sectionId);
     Task SetSectionBUAsync(int sectionId, long businessUnitId, bool isAllowed);
-    Task AddTaxonomyNodeAsync(AddTaxonomyNodeRequest req, int changedByUserId);
+    Task<int> AddTaxonomyNodeAsync(AddTaxonomyNodeRequest req, int changedByUserId);
     // BU-agnostic drill-down browse (distinct names at a level across all BUs).
     Task<IEnumerable<TaxonomyNodeDTO>> BrowseTaxonomyAsync(int sectionId, string? mainCat, string? subCat);
 
@@ -46,4 +47,6 @@ public interface IFinanceConfigRepository
     Task<bool> GetItemAllowTasksAsync(int sectionId, string mainCat, string subCat, string item);
     /// <summary>Enable/disable Add Task for an item across all its BU nodes.</summary>
     Task SetItemAllowTasksAsync(int sectionId, string mainCat, string subCat, string item, bool allow);
+    Task<IEnumerable<PersonLiteDTO>> ListNodeApproversByItemAsync(int sectionId, string mainCat, string subCat, string item);
+    Task SetNodeApproversByItemAsync(SetNodeApproversByItemRequest req, int changedByUserId);
 }

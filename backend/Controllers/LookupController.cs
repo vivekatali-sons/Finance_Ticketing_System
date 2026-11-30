@@ -1,5 +1,6 @@
 using TicketingSystem.API.Models.DTOs;
 using TicketingSystem.API.Models.Entities;
+using TicketingSystem.API.Services;
 using TicketingSystem.API.Services.Interfaces;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -12,10 +13,25 @@ namespace TicketingSystem.API.Controllers;
 public class LookupController : ControllerBase
 {
     private readonly ILookupService _lookupService;
+    private readonly AttachmentPolicy _attachmentPolicy;
 
-    public LookupController(ILookupService lookupService)
+    public LookupController(ILookupService lookupService, AttachmentPolicy attachmentPolicy)
     {
         _lookupService = lookupService;
+        _attachmentPolicy = attachmentPolicy;
+    }
+
+    /// <summary>
+    /// DB-driven upload file-type policy (dbo.Finance_AttachmentType). The frontend
+    /// reads this so every attachment box shows exactly the currently-accepted types.
+    /// Add / block a type via usp_Finance_AttachmentType_Set and it reflects here
+    /// (server cache ~60s) with no redeploy.
+    /// </summary>
+    [HttpGet("attachment-types")]
+    public async Task<ActionResult<ApiResponse<object>>> GetAttachmentTypes()
+    {
+        var extensions = await _attachmentPolicy.GetAllowedListAsync();
+        return Ok(ApiResponse<object>.Ok(new { extensions, maxFileMb = AttachmentPolicy.MaxFileMb }));
     }
 
     /// <summary>

@@ -3,12 +3,12 @@ import { X, Loader2, ThumbsUp, ThumbsDown, Paperclip } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
+import { AttachmentDropzone } from '@/components/ui/attachment-dropzone'
 import { useBodyScrollLock } from '@/hooks/useBodyScrollLock'
 import { useDarkMode } from '@/hooks/useDarkMode'
 import { taskService } from '@/services/taskService'
 import type { FinanceTaskAttachment } from '@/services/taskService'
 import { downloadAuthenticated } from '@/services/api'
-import { cn } from '@/lib/utils'
 
 // Shared approve/reject decision dialog. Remarks are OPTIONAL when approving
 // and REQUIRED when rejecting (the reason is recorded on the ticket audit and
@@ -99,14 +99,10 @@ export function ApproveDecisionModal({ mode, taskId, taskTitle, completionRemark
           {!isReject && (
             <div>
               <Label required>Signed approval document</Label>
-              <label className="mt-1 flex items-center gap-2 rounded-lg border border-dashed px-3 py-2.5 cursor-pointer hover:bg-accent/20 transition-colors" style={{ borderColor: signedDoc ? 'var(--color-success, #16A34A)' : (isDark ? 'rgba(255,255,255,0.15)' : '#CBD5E1') }}>
-                <Paperclip className="h-4 w-4 shrink-0 text-muted-foreground" />
-                <span className={cn('text-[12.5px] truncate flex-1', signedDoc ? 'text-foreground font-medium' : 'text-muted-foreground')}>
-                  {signedDoc ? signedDoc.name : 'Choose the signed / approved file...'}
-                </span>
-                <input type="file" hidden onChange={e => setSignedDoc(e.target.files?.[0] ?? null)} />
-              </label>
-              <p className="mt-1 text-[11px] text-muted-foreground">Required to approve. Up to 300 MB (pdf, doc, xls, images, ...).</p>
+              <div className="mt-1">
+                <AttachmentDropzone single compact files={signedDoc ? [signedDoc] : []} onFilesChange={arr => setSignedDoc(arr[0] ?? null)} />
+              </div>
+              <p className="mt-1 text-[11px] text-muted-foreground">Required to approve. Paste (Ctrl+V), drag, or click. Up to 300 MB.</p>
             </div>
           )}
 

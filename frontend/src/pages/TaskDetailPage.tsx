@@ -1,15 +1,19 @@
 import { useEffect, useState, useCallback } from 'react'
 import { useParams, useNavigate } from 'react-router'
-import { Clock, Loader2, CheckCircle2, Hourglass, AlertTriangle, Check, Paperclip, Download, MessageSquare, Reply, History, X } from 'lucide-react'
+import { Clock, Loader2, CheckCircle2, Hourglass, AlertTriangle, Check, Paperclip, Download, MessageSquare, Reply, History, X, ArrowRightLeft } from 'lucide-react'
 import { useBodyScrollLock } from '@/hooks/useBodyScrollLock'
+import { useDarkMode } from '@/hooks/useDarkMode'
 import { Card } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
+import { Label } from '@/components/ui/label'
+import { Textarea } from '@/components/ui/textarea'
+import { SearchableSelect } from '@/components/ui/searchable-select'
 import { cn, formatTicketId } from '@/lib/utils'
 import { useToast } from '@/components/ui/toast'
 import { useAuth } from '@/context/AuthContext'
 import { apiUrl, downloadAuthenticated } from '@/services/api'
 import { taskService } from '@/services/taskService'
-import type { FinanceTask } from '@/services/taskService'
+import type { FinanceTask, AssignableUser } from '@/services/taskService'
 import { CompleteTaskModal } from '@/components/CompleteTaskModal'
 import { ConversationReplyModal } from '@/components/ConversationReplyModal'
 import { DetailHeader } from '@/components/DetailHeader'
@@ -66,7 +70,7 @@ export function TaskDetailPage() {
   const { taskId } = useParams()
   const navigate = useNavigate()
   const toast = useToast()
-  const { user } = useAuth()
+  const { user, hasPermission } = useAuth()
   const [task, setTask] = useState<FinanceTask | null>(null)
   const [ticket, setTicket] = useState<ParentTicket | null>(null)
   const [attachments, setAttachments] = useState<{ attachmentName: string; attachmentPath: string; attachmentSize?: string }[]>([])
@@ -77,6 +81,14 @@ export function TaskDetailPage() {
   const [completeOpen, setCompleteOpen] = useState(false)
   const [reply, setReply] = useState<{ to: string; subject: string } | null>(null)
   const [showTaskHistory, setShowTaskHistory] = useState(false)
+  const isDark = useDarkMode()
+  // Task reassignment (finance comment #3: the Task detail page had no way to change the assignee).
+  const [reassignOpen, setReassignOpen] = useState(false)
+  const [assignUsers, setAssignUsers] = useState<AssignableUser[]>([])
+  const [assignUserId, setAssignUserId] = useState('')
+  const [reassignReason, setReassignReason] = useState('')
+  const [reassigning, setReassigning] = useState(false)
+  const canReassign = hasPermission('tickets.reassign')  // hasPermission returns true for Admin
   const authHeaders: Record<string, string> = { Authorization: `Bearer ${localStorage.getItem('token')}` }
 
   // Refetch only the parent-ticket conversations (used after sending a reply).
@@ -144,6 +156,22 @@ export function TaskDetailPage() {
   const open = !!task && (task.status === 'In Progress' || task.status === 'Pending')
   const isMine = !!task && user?.userId === task.assignedToUserId
   const isRejected = !!task && task.approvalStatus === 'Rejected'
+  // Reassign is allowed while the task is still live (not Completed/Cancelled).
+  const reassignable = !!task && task.status !== 'Completed' && task.status !== 'Cancelled'
+
+  const openReassign = async () => {
+    setAssignUserId(''); setReassignReason(''); setReassignOpen(true)
+    try { const r = await taskService.assignableUsers(); setAssignUsers(r.data || []) } catch { setAssignUsers([]) }
+  }
+  const submitReassign = async () => {
+    if (!task || !assignUserId || !reassignReason.trim()) return
+    setReassigning(true)
+    try {
+      await taskService.reassign(task.taskId, Number(assignUserId), reassignReason.trim())
+      toast.success('Task reassigned'); setReassignOpen(false); await reloadTask()
+    } catch (e) { toast.error(e instanceof Error ? e.message : 'Failed to reassign task') }
+    finally { setReassigning(false) }
+  }
 
   const complete = async (remarks: string, files: File[]) => {
     if (!task) return
@@ -237,7 +265,17 @@ export function TaskDetailPage() {
               </div>
             )}
             <div className="grid grid-cols-2 md:grid-cols-3 gap-x-6 gap-y-3 pt-3 border-t border-border/60">
-              <Field label="Assigned To" value={task.assignedToName} />
+              <div>
+                <p className="text-[10px] font-medium uppercase tracking-wider text-muted-foreground">Assigned To</p>
+                <div className="flex items-center gap-2 mt-0.5">
+                  <p className="text-[13px] font-medium text-foreground">{task.assignedToName || 'N/A'}</p>
+                  {canReassign && reassignable && (
+                    <button onClick={openReassign} className="text-[11px] text-info hover:underline inline-flex items-center gap-1 cursor-pointer shrink-0">
+                      <ArrowRightLeft className="h-3 w-3" /> Reassign
+                    </button>
+                  )}
+                </div>
+              </div>
               <Field label="Created By" value={task.createdByName} />
               <Field label="SLA" value={task.slaText} />
               <Field label="Due Date" value={fmtDateTime(task.dueDate)} />
@@ -391,6 +429,11 @@ export function TaskDetailPage() {
                   <Check className="h-3.5 w-3.5" /> {isRejected ? 'Resubmit' : 'Mark Complete'}
                 </Button>
               )}
+              {canReassign && reassignable && (
+                <Button variant="outline" className="w-full justify-start text-[12px] h-9 gap-2" onClick={openReassign}>
+                  <ArrowRightLeft className="h-3.5 w-3.5" /> Reassign Task
+                </Button>
+              )}
               <Button variant="outline" className="w-full justify-start text-[12px] h-9 gap-2" onClick={() => setShowTaskHistory(true)}>
                 <History className="h-3.5 w-3.5" /> View Task History
               </Button>
@@ -425,6 +468,46 @@ export function TaskDetailPage() {
 
       {showTaskHistory && (
         <TaskHistoryModal taskId={task.taskId} rows={timeline} onClose={() => setShowTaskHistory(false)} />
+      )}
+
+      {reassignOpen && (
+        <div className="fixed inset-0 z-[70] flex items-center justify-center" style={{ background: 'rgba(0,0,0,0.5)' }} onClick={() => setReassignOpen(false)}>
+          <div className="bg-card rounded-xl w-full max-w-[460px] overflow-hidden shadow-2xl" onClick={e => e.stopPropagation()}>
+            <div className="flex items-center justify-between px-5 py-3.5" style={{ background: '#0F2B5B' }}>
+              <div>
+                <p className="text-[15px] font-semibold text-white">Reassign task</p>
+                <p className="text-[11px] text-white/50 truncate max-w-[360px]">{task.title}</p>
+              </div>
+              <button onClick={() => setReassignOpen(false)} className="rounded-md p-1.5 text-white/60 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"><X className="h-4 w-4" /></button>
+            </div>
+            <div className="p-5 space-y-3.5" style={{ background: isDark ? 'var(--color-card)' : '#FAFBFC' }}>
+              <p className="text-[12px] text-muted-foreground">Currently <strong className="text-foreground">{task.assignedToName || 'Unassigned'}</strong></p>
+              <div>
+                <Label required>Reassign to</Label>
+                <SearchableSelect
+                  value={assignUserId}
+                  onChange={setAssignUserId}
+                  placeholder={assignUsers.length ? 'Select a user' : 'Loading users...'}
+                  options={assignUsers.map(u => ({ value: u.userId, label: u.fullName, keywords: u.email || '' }))}
+                />
+              </div>
+              <div>
+                <Label required>Reason for reassignment</Label>
+                <Textarea value={reassignReason} onChange={e => setReassignReason(e.target.value)} rows={3}
+                  placeholder="Why is this task being reassigned? (recorded in the ticket audit history)" maxLength={500} />
+              </div>
+              <p className="text-[11px] text-muted-foreground flex items-center gap-1.5">
+                <Clock className="h-3 w-3" /> The task SLA is recalculated from now for the new owner.
+              </p>
+            </div>
+            <div className="flex justify-end gap-2 px-5 py-3 border-t" style={{ borderColor: isDark ? 'rgba(255,255,255,0.06)' : '#E2E8F0' }}>
+              <Button variant="outline" size="sm" onClick={() => setReassignOpen(false)}>Cancel</Button>
+              <Button size="sm" disabled={!assignUserId || Number(assignUserId) === task.assignedToUserId || !reassignReason.trim() || reassigning} onClick={submitReassign}>
+                {reassigning ? <Loader2 className="h-3.5 w-3.5 animate-spin mr-1" /> : null} Reassign
+              </Button>
+            </div>
+          </div>
+        </div>
       )}
       </div>
     </div>

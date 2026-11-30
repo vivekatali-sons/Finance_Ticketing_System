@@ -211,6 +211,7 @@ export function ReportsPage() {
         'Solver': t.assignedToName || '',
         'Approver': t.approverName || '',
         'Decision': t.approvalStatus || '',
+        'Reworked': t.wasReworked ? (t.reworkCount ? `Yes (${t.reworkCount})` : 'Yes') : 'No',
         'Decided On': t.approvalDate ? new Date(t.approvalDate) : '',
         'Remarks': t.approvalRemarks || '',
       }))
@@ -236,6 +237,7 @@ export function ReportsPage() {
         'Completed': t.completedDate ? new Date(t.completedDate) : '',
         'Approver': t.approverName || '',
         'Approval': t.approvalStatus || '',
+        'Reworked': t.wasReworked ? (t.reworkCount ? `Yes (${t.reworkCount})` : 'Yes') : 'No',
       }))
       base = 'Tasks_Report'
     } else {
@@ -342,9 +344,9 @@ export function ReportsPage() {
   }
 
   return (
-    <div className="space-y-5">
+    <div className="flex flex-col gap-5 min-h-0 h-[calc(100vh-6rem)] sm:h-[calc(100vh-7rem)]">
       {/* Header */}
-      <div className="flex items-center justify-between flex-wrap gap-3">
+      <div className="shrink-0 flex items-center justify-between flex-wrap gap-3">
         <div>
           <h1 className="text-[22px] font-semibold text-foreground tracking-tight">Reports</h1>
           <p className="text-[13px] text-muted-foreground mt-0.5">Ticket metrics and tracking by team member</p>
@@ -367,7 +369,7 @@ export function ReportsPage() {
 
       {/* Summary Cards (ticket KPIs only) */}
       {view === 'tickets' && (
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+      <div className="shrink-0 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
         {[
           { label: 'Total', value: total, icon: FileText, color: '#0F2B5B', bg: '#F0F4FA', border: '#D0DAEA' },
           { label: 'In Progress', value: inProgress, icon: Clock, color: '#2563EB', bg: '#EFF6FF', border: '#BFDBFE' },
@@ -389,7 +391,7 @@ export function ReportsPage() {
       {/* Filters — same collapsible pattern as All Tickets / Unassigned: lean
           toolbar by default (search + Filters toggle + Apply), advanced row
           (consultant, status, date range, Clear) tucked behind a chevron. */}
-      <Card className="px-3 py-3 sm:px-5 sm:py-4" style={{ boxShadow: '0 1px 3px rgba(0,0,0,0.04), 0 4px 12px rgba(0,0,0,0.03)' }}>
+      <Card className="shrink-0 px-3 py-3 sm:px-5 sm:py-4" style={{ boxShadow: '0 1px 3px rgba(0,0,0,0.04), 0 4px 12px rgba(0,0,0,0.03)' }}>
         <div className="flex items-center gap-2 sm:gap-3">
           <div className="relative flex-[7] min-w-0">
             <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground/40" />
@@ -497,11 +499,11 @@ export function ReportsPage() {
       </Card>
 
       {/* Table */}
-      <Card style={{ boxShadow: '0 1px 3px rgba(0,0,0,0.04), 0 4px 12px rgba(0,0,0,0.03)' }}>
-        <div className="overflow-x-auto">
+      <Card className="flex-1 min-h-0 flex flex-col overflow-hidden" style={{ boxShadow: '0 1px 3px rgba(0,0,0,0.04), 0 4px 12px rgba(0,0,0,0.03)' }}>
+        <div className="flex-1 min-h-0 overflow-auto">
           {view === 'tickets' && (
           <table className="w-full min-w-[1200px]">
-            <thead>
+            <thead className="sticky top-0 z-10 [&_th]:bg-card">
               <tr style={{ borderBottom: `1px solid ${isDark ? 'rgba(255,255,255,0.06)' : '#E2E8F0'}` }}>
                 {['#', 'Ticket ID', 'Subject', 'Requester', 'Priority', 'Status', 'Assignee', 'Category', 'Created', 'Due By', 'Closed', 'Res. (Days)', 'Overdue', 'Age'].map(h => (
                   <th key={h} className="text-left py-2.5 px-3 text-[10px] font-semibold uppercase text-muted-foreground tracking-wider first:pl-5 whitespace-nowrap">{h}</th>
@@ -546,9 +548,9 @@ export function ReportsPage() {
           )}
           {view === 'tasks' && (
           <table className="w-full min-w-[1050px]">
-            <thead>
+            <thead className="sticky top-0 z-10 [&_th]:bg-card">
               <tr style={{ borderBottom: `1px solid ${isDark ? 'rgba(255,255,255,0.06)' : '#E2E8F0'}` }}>
-                {['#', 'Task ID', 'Ticket', 'Task', 'Solver', 'Status', 'Created', 'Completed', 'Approver'].map(h => (
+                {['#', 'Task ID', 'Ticket', 'Task', 'Solver', 'Status', 'Reworked', 'Created', 'Completed', 'Approver'].map(h => (
                   <th key={h} className="text-left py-2.5 px-3 text-[10px] font-semibold uppercase text-muted-foreground tracking-wider first:pl-5 whitespace-nowrap">{h}</th>
                 ))}
               </tr>
@@ -556,10 +558,10 @@ export function ReportsPage() {
             <tbody>
               {loading ? Array.from({ length: 8 }).map((_, i) => (
                 <tr key={i} style={{ borderBottom: `1px solid ${isDark ? 'rgba(255,255,255,0.03)' : '#F1F5F9'}` }}>
-                  <td colSpan={9} className="py-3 px-5"><div className="h-4 w-48 bg-muted rounded animate-pulse" /></td>
+                  <td colSpan={10} className="py-3 px-5"><div className="h-4 w-48 bg-muted rounded animate-pulse" /></td>
                 </tr>
               )) : taskData.length === 0 ? (
-                <tr><td colSpan={9} className="py-16 text-center text-muted-foreground text-[14px]">No tasks found</td></tr>
+                <tr><td colSpan={10} className="py-16 text-center text-muted-foreground text-[14px]">No tasks found</td></tr>
               ) : taskData.map((t, i) => (
                 <tr key={t.taskId}
                   className="transition-colors duration-100 cursor-pointer hover:bg-accent/20"
@@ -572,6 +574,7 @@ export function ReportsPage() {
                   <td className="py-2.5 px-3 text-[12px] font-medium text-foreground max-w-[240px] truncate" title={t.title}>{t.title}</td>
                   <td className="py-2.5 px-3 text-[11px] text-foreground max-w-[160px] truncate">{t.assignedToName || '-'}</td>
                   <td className="py-2.5 px-3"><Badge variant={t.status === 'Completed' ? 'success' : t.status === 'Cancelled' ? 'danger' : t.status === 'Awaiting Approval' ? 'warning' : 'info'}>{t.status}</Badge></td>
+                  <td className="py-2.5 px-3">{t.wasReworked ? <Badge variant="warning">Reworked{t.reworkCount ? ` ×${t.reworkCount}` : ''}</Badge> : <span className="text-[11px] text-muted-foreground/40">-</span>}</td>
                   <td className="py-2.5 px-3 text-[11px] text-muted-foreground tabular-nums whitespace-nowrap">{formatDate(t.createdDate)}</td>
                   <td className="py-2.5 px-3 text-[11px] text-muted-foreground tabular-nums whitespace-nowrap">{formatDate(t.completedDate ?? null) || '-'}</td>
                   <td className="py-2.5 px-3 text-[11px] text-muted-foreground max-w-[170px] truncate">{t.approverName ? `${t.approverName}${t.approvalStatus ? ` (${t.approvalStatus})` : ''}` : '-'}</td>
@@ -582,9 +585,9 @@ export function ReportsPage() {
           )}
           {view === 'approvals' && (
           <table className="w-full min-w-[1100px]">
-            <thead>
+            <thead className="sticky top-0 z-10 [&_th]:bg-card">
               <tr style={{ borderBottom: `1px solid ${isDark ? 'rgba(255,255,255,0.06)' : '#E2E8F0'}` }}>
-                {['#', 'Task ID', 'Ticket', 'Task', 'Solver', 'Approver', 'Decision', 'Decided On', 'Remarks'].map(h => (
+                {['#', 'Task ID', 'Ticket', 'Task', 'Solver', 'Approver', 'Decision', 'Reworked', 'Decided On', 'Remarks'].map(h => (
                   <th key={h} className="text-left py-2.5 px-3 text-[10px] font-semibold uppercase text-muted-foreground tracking-wider first:pl-5 whitespace-nowrap">{h}</th>
                 ))}
               </tr>
@@ -592,10 +595,10 @@ export function ReportsPage() {
             <tbody>
               {loading ? Array.from({ length: 8 }).map((_, i) => (
                 <tr key={i} style={{ borderBottom: `1px solid ${isDark ? 'rgba(255,255,255,0.03)' : '#F1F5F9'}` }}>
-                  <td colSpan={9} className="py-3 px-5"><div className="h-4 w-48 bg-muted rounded animate-pulse" /></td>
+                  <td colSpan={10} className="py-3 px-5"><div className="h-4 w-48 bg-muted rounded animate-pulse" /></td>
                 </tr>
               )) : taskData.length === 0 ? (
-                <tr><td colSpan={9} className="py-16 text-center text-muted-foreground text-[14px]">No approvals found</td></tr>
+                <tr><td colSpan={10} className="py-16 text-center text-muted-foreground text-[14px]">No approvals found</td></tr>
               ) : taskData.map((t, i) => (
                 <tr key={t.taskId}
                   className="transition-colors duration-100 cursor-pointer hover:bg-accent/20"
@@ -609,6 +612,7 @@ export function ReportsPage() {
                   <td className="py-2.5 px-3 text-[11px] text-foreground max-w-[150px] truncate">{t.assignedToName || '-'}</td>
                   <td className="py-2.5 px-3 text-[11px] text-foreground max-w-[150px] truncate">{t.approverName || '-'}</td>
                   <td className="py-2.5 px-3"><Badge variant={t.approvalStatus === 'Approved' ? 'success' : t.approvalStatus === 'Rejected' ? 'danger' : 'muted'}>{t.approvalStatus || '-'}</Badge></td>
+                  <td className="py-2.5 px-3">{t.wasReworked ? <Badge variant="warning">Reworked{t.reworkCount ? ` ×${t.reworkCount}` : ''}</Badge> : <span className="text-[11px] text-muted-foreground/40">-</span>}</td>
                   <td className="py-2.5 px-3 text-[11px] text-muted-foreground tabular-nums whitespace-nowrap">{formatDate(t.approvalDate ?? null) || '-'}</td>
                   <td className="py-2.5 px-3 text-[11px] text-muted-foreground max-w-[220px] truncate" title={t.approvalRemarks || ''}>{t.approvalRemarks || '-'}</td>
                 </tr>
@@ -617,7 +621,7 @@ export function ReportsPage() {
           </table>
           )}
         </div>
-        <div className="flex items-center justify-between gap-2 px-5 py-3" style={{ borderTop: `1px solid ${isDark ? 'rgba(255,255,255,0.06)' : '#E2E8F0'}` }}>
+        <div className="shrink-0 flex items-center justify-between gap-2 px-5 py-3" style={{ borderTop: `1px solid ${isDark ? 'rgba(255,255,255,0.06)' : '#E2E8F0'}` }}>
           <span className="text-[12px] text-muted-foreground tabular-nums">
             {totalCount === 0 ? `0 ${view}` : `${(page - 1) * pageSize + 1}–${Math.min(page * pageSize, totalCount)} of ${totalCount.toLocaleString()} ${view}`}
           </span>

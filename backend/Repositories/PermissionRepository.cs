@@ -80,6 +80,15 @@ public class PermissionRepository : BaseRepository, IPermissionRepository
         return permissions;
     }
 
+    public async Task<IEnumerable<string>> GetBlockedPermissionKeysByUserIdAsync(int userId)
+    {
+        using var connection = CreateConnection();
+        return await connection.QueryAsync<string>(
+            "usp_User_GetBlockedPermissions",
+            new { UserId = userId },
+            commandType: CommandType.StoredProcedure);
+    }
+
     public async Task<string> GetTicketScopeByUserIdAsync(int userId)
     {
         using var connection = CreateConnection();

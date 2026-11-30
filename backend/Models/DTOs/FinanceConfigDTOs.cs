@@ -42,6 +42,23 @@ public class TaskAssignmentRowDTO
     public string? Priority { get; set; }
     public string? Assignees { get; set; }       // " | "-joined pool names
     public int AssigneeCount { get; set; }
+    public string? AssigneeIds { get; set; }      // CSV of assignee user ids (seeds the inline editor)
+}
+
+// Editable Task Assignment: set ONLY the assignee pool of ONE predefined task (one BU node).
+// Gated to Admin/Manager/Supervisor. Must keep at least one assignee. Cascade is opt-in only.
+public class SetTaskAssigneesRequest
+{
+    // The Assignment-tab row being edited (one BU node). Required unless ApplyToAllBus.
+    public int? PredefinedTaskId { get; set; }
+    // Explicit opt-in for the item-wide cascade across every BU node (never the default).
+    public bool ApplyToAllBus { get; set; } = false;
+    public int SectionId { get; set; }
+    public string MainCat { get; set; } = "";
+    public string SubCat { get; set; } = "";
+    public string Item { get; set; } = "";
+    public string TaskName { get; set; } = "";
+    public List<int> AssigneeIds { get; set; } = new();
 }
 
 public class PoolMemberRequest
@@ -161,6 +178,9 @@ public class AddTaxonomyNodeRequest
 {
     public int SectionId { get; set; }
     public long BusinessUnitId { get; set; }
+    // Multi-BU add: when supplied (non-empty), the node is created once per BU in the list.
+    // Falls back to the single BusinessUnitId above when null/empty (back-compat).
+    public List<long>? BusinessUnitIds { get; set; }
     public string MainCatName { get; set; } = string.Empty;
     public string SubCatName { get; set; } = string.Empty;
     public string ItemName { get; set; } = string.Empty;
@@ -183,6 +203,8 @@ public class PredefinedTaskDTO
     public int SlaDays { get; set; }
     public string? Priority { get; set; }
     public string? AttachmentsHint { get; set; }
+    public string? Assignees { get; set; }    // comma names, for avatar chips
+    public string? AssigneeIds { get; set; }  // comma user ids, to seed the picker
 }
 
 public class SetPredefinedTaskRequest
@@ -216,6 +238,24 @@ public class SetTaskByItemRequest
     public bool AttachmentsRequired { get; set; }
     public int SlaDays { get; set; }
     public string? Priority { get; set; }
+    // CSV of user ids for the task's assignee pool. null = leave untouched, "" = clear.
+    public string? AssigneeIds { get; set; }
+}
+
+// Set an item's whole task-approver pool at once (Edit Task modal). Any one can approve.
+public class SetNodeApproversByItemRequest
+{
+    public int SectionId { get; set; }
+    public string MainCat { get; set; } = string.Empty;
+    public string SubCat { get; set; } = string.Empty;
+    public string Item { get; set; } = string.Empty;
+    public List<int> UserIds { get; set; } = new();
+}
+
+public class PersonLiteDTO
+{
+    public int UserId { get; set; }
+    public string FullName { get; set; } = string.Empty;
 }
 
 public class RemoveTaskByItemRequest

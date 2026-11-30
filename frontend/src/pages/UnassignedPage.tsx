@@ -104,8 +104,8 @@ export function UnassignedPage() {
   ], [kpis])
 
   return (
-    <div className="p-6 space-y-5">
-      <div>
+    <div className="flex flex-col gap-5 h-[calc(100vh-6rem)] sm:h-[calc(100vh-7rem)] min-h-0">
+      <div className="shrink-0">
         <div className="flex items-center gap-2">
           <h1 className="text-xl font-semibold text-foreground">Unassigned</h1>
           <span className="inline-flex items-center gap-1 text-[11px] text-emerald-500" title="Live — auto-refreshing every 5s">
@@ -120,7 +120,7 @@ export function UnassignedPage() {
       </div>
 
       {/* KPI cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="shrink-0 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         {kpiCards.map(c => (
           <Card key={c.label} className="p-4">
             <div className="flex items-start justify-between">
@@ -134,7 +134,7 @@ export function UnassignedPage() {
       </div>
 
       {/* toolbar */}
-      <Card className="p-2.5 flex items-center gap-2">
+      <Card className="shrink-0 p-2.5 flex items-center gap-2">
         <div className="relative flex-1">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground/50" />
           <Input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search by ID, title, requester..." className="pl-9 h-9" />
@@ -144,7 +144,8 @@ export function UnassignedPage() {
       </Card>
 
       {/* table */}
-      <Card className="p-0 overflow-hidden">
+      <Card className="p-0 flex-1 min-h-0 flex flex-col overflow-hidden">
+        <div className="flex-1 min-h-0 overflow-auto">
         {loading ? (
           <div className="flex items-center justify-center py-20 text-muted-foreground"><Loader2 className="h-5 w-5 animate-spin mr-2" /> Loading…</div>
         ) : items.length === 0 ? (
@@ -154,7 +155,7 @@ export function UnassignedPage() {
           </div>
         ) : (
           <table className="w-full text-[13px]">
-            <thead>
+            <thead className="sticky top-0 z-10 [&_th]:bg-card">
               <tr className="border-b text-left text-[11px] uppercase tracking-wide text-muted-foreground">
                 <th className="px-3 py-3 w-10">
                   <input type="checkbox" aria-label="Select all" className="h-4 w-4 rounded border-muted-foreground/40 accent-[#B8962E] cursor-pointer"
@@ -218,10 +219,11 @@ export function UnassignedPage() {
             </tbody>
           </table>
         )}
+        </div>
 
         {/* pagination */}
         {!loading && filteredCount > 0 && (
-          <div className="flex items-center justify-between px-4 py-3 border-t text-[12px] text-muted-foreground">
+          <div className="shrink-0 flex items-center justify-between px-4 py-3 border-t text-[12px] text-muted-foreground">
             <span>Page {page} of {totalPages} · {filteredCount} total</span>
             <div className="flex items-center gap-1">
               <button onClick={() => setPage(p => Math.max(1, p - 1))} disabled={page <= 1}

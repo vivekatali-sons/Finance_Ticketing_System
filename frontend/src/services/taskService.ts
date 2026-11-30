@@ -39,6 +39,8 @@ export interface FinanceTask {
   approvalRemarks?: string | null
   approvalDate?: string | null
   completionRemarks?: string | null
+  wasReworked?: boolean
+  reworkCount?: number
 }
 
 export interface AssignableUser {

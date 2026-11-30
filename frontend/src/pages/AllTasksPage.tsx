@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router'
-import { CheckCircle2, Circle, Clock, AlertTriangle, ListChecks, ChevronLeft, ChevronRight, Hourglass, ExternalLink, Users, X } from 'lucide-react'
+import { CheckCircle2, Circle, Clock, AlertTriangle, ListChecks, ChevronLeft, ChevronRight, Hourglass, ExternalLink, Users, X, Download } from 'lucide-react'
 import { Card } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { MultiSelect } from '@/components/ui/multi-select'
 import { FilterPanel, type FilterPill } from '@/components/FilterPanel'
-import { api } from '@/services/api'
+import { api, downloadAuthenticated } from '@/services/api'
 import { NAME_SEP } from '@/services/ticketService'
 import { cn, formatTicketId } from '@/lib/utils'
 import { useDarkMode } from '@/hooks/useDarkMode'
@@ -58,6 +58,24 @@ export function AllTasksPage() {
   const categoryCsv = categoryNames.join(NAME_SEP)
   const subCategoryCsv = subCategoryNames.join(NAME_SEP)
   const resetAll = () => { setStatuses([]); setAssignees([]); setBuIds([]); setSectionIds([]); setCategoryNames([]); setSubCategoryNames([]); setSearch(''); setPage(1) }
+
+  // Server-side export: same filters as the list, ALL matching rows as CSV (not just the page).
+  const [exporting, setExporting] = useState(false)
+  const handleExport = async () => {
+    setExporting(true)
+    try {
+      const q = new URLSearchParams()
+      if (statusCsv) q.append('status', statusCsv)
+      if (assigneeCsv) q.append('assigneeUserIds', assigneeCsv)
+      if (buCsv) q.append('buIds', buCsv)
+      if (sectionCsv) q.append('sectionIds', sectionCsv)
+      if (categoryCsv) q.append('categoryNames', categoryCsv)
+      if (subCategoryCsv) q.append('subCategoryNames', subCategoryCsv)
+      if (debouncedSearch) q.append('search', debouncedSearch)
+      await downloadAuthenticated(`/tasks/export?${q.toString()}`, `tasks_${new Date().toISOString().split('T')[0]}.csv`)
+    } catch { toast.error('Export failed') }
+    finally { setExporting(false) }
+  }
 
   const pills: FilterPill[] = []
   if (statuses.length)         pills.push({ label: `Status: ${statuses.join(', ')}`, onClear: () => { setStatuses([]); setPage(1) } })
@@ -137,13 +155,18 @@ export function AllTasksPage() {
   const toggleOne = (id: number) => setSelected(prev => { const n = new Set(prev); n.has(id) ? n.delete(id) : n.add(id); return n })
 
   return (
-    <div className="space-y-5">
-      <div>
-        <h1 className="text-[22px] font-semibold text-foreground tracking-tight">All Tasks</h1>
-        <p className="text-[13px] text-muted-foreground mt-0.5">Every task across the organisation, and who it is currently assigned to.</p>
+    <div className="flex flex-col gap-5 min-h-0 h-[calc(100vh-6rem)] sm:h-[calc(100vh-7rem)]">
+      <div className="shrink-0 flex items-start justify-between gap-3">
+        <div>
+          <h1 className="text-[22px] font-semibold text-foreground tracking-tight">All Tasks</h1>
+          <p className="text-[13px] text-muted-foreground mt-0.5">Every task across the organisation, and who it is currently assigned to.</p>
+        </div>
+        <Button variant="outline" size="sm" className="h-9 text-[13px] gap-2 shrink-0" onClick={handleExport} disabled={exporting || totalCount === 0}>
+          <Download className="h-3.5 w-3.5" /> {exporting ? 'Exporting…' : 'Export'}
+        </Button>
       </div>
 
-      <FilterPanel
+      <div className="shrink-0"><FilterPanel
         search={search}
         onSearchChange={setSearch}
         searchPlaceholder="Search by task ID, ticket ID, task, category or item..."
@@ -170,12 +193,12 @@ export function AllTasksPage() {
         <div className="w-[220px]">
           <MultiSelect values={subCategoryNames} onChange={v => { setSubCategoryNames(v); setPage(1) }} options={taxOptions.subCategoryNames.map(n => ({ value: n, label: n }))} placeholder="All Sub-Categories" searchable />
         </div>
-      </FilterPanel>
+      </FilterPanel></div>
 
-      <Card className="overflow-hidden" style={{ boxShadow: '0 1px 2px rgba(0,0,0,0.04), 0 3px 10px rgba(0,0,0,0.05)' }}>
-        <div className="overflow-x-auto">
+      <Card className="flex-1 min-h-0 flex flex-col overflow-hidden" style={{ boxShadow: '0 1px 2px rgba(0,0,0,0.04), 0 3px 10px rgba(0,0,0,0.05)' }}>
+        <div className="flex-1 min-h-0 overflow-auto">
           <table className="w-full min-w-[1260px]">
-            <thead>
+            <thead className="sticky top-0 z-10 [&_th]:bg-card">
               <tr style={{ borderBottom: `1px solid ${isDark ? 'rgba(255,255,255,0.06)' : '#E2E8F0'}` }}>
                 <th className="py-2.5 px-4 pl-5 w-10">
                   <input type="checkbox" checked={allChecked} onChange={toggleAll} className="cursor-pointer" aria-label="Select all on page" />
@@ -246,7 +269,7 @@ export function AllTasksPage() {
           </table>
         </div>
 
-        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 px-4 sm:px-5 py-3"
+        <div className="shrink-0 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 px-4 sm:px-5 py-3"
           style={{ borderTop: `1px solid ${isDark ? 'rgba(255,255,255,0.06)' : '#E2E8F0'}` }}>
           <span className="text-[12px] text-muted-foreground">{totalCount} task{totalCount === 1 ? '' : 's'}</span>
           <div className="flex items-center gap-3">

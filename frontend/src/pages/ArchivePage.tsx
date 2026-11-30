@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react'
 import { useNavigate, Link } from 'react-router'
 import {
   Search, ChevronLeft, ChevronRight, Archive, SlidersHorizontal, ChevronDown, RefreshCw,
-  Activity, PauseCircle, CheckCircle2, XCircle, BadgeCheck, UserCheck, CircleDashed,
+  Activity, PauseCircle, CheckCircle2, XCircle, BadgeCheck, UserCheck, CircleDashed, Download,
 } from 'lucide-react'
 import { Input } from '@/components/ui/input'
 import { Card } from '@/components/ui/card'
@@ -12,7 +12,7 @@ import { Avatar } from '@/components/ui/avatar'
 import { MultiSelect } from '@/components/ui/multi-select'
 import { cn, formatTicketId } from '@/lib/utils'
 import { ticketService } from '@/services/ticketService'
-import { api } from '@/services/api'
+import { api, downloadAuthenticated } from '@/services/api'
 import { useAuth } from '@/context/AuthContext'
 import { useToast } from '@/components/ui/toast'
 import { formatDate as fmtDate } from '@/lib/datetime'
@@ -101,6 +101,24 @@ export function ArchivePage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [year, debouncedSearch, activeSectionIds, activeBuIds, activeAssigneeIds, dateFrom, dateTo, page, pageSize])
 
+  const [exporting, setExporting] = useState(false)
+  // Server-side export of the FULL filtered archive set (every matching row, all years/filters).
+  const handleExport = async () => {
+    setExporting(true)
+    try {
+      const q = new URLSearchParams()
+      if (year != null) q.append('year', String(year))
+      if (debouncedSearch) q.append('searchTerm', debouncedSearch)
+      if (activeSectionIds.length) q.append('sectionIds', activeSectionIds.join(','))
+      if (activeBuIds.length) q.append('businessUnitIds', activeBuIds.join(','))
+      if (activeAssigneeIds.length) q.append('technicianIds', activeAssigneeIds.join(','))
+      if (dateFrom) q.append('createdDateFrom', dateFrom)
+      if (dateTo) q.append('createdDateTo', dateTo)
+      await downloadAuthenticated(`/workorders/archive/export?${q.toString()}`, `archive_${new Date().toISOString().split('T')[0]}.csv`)
+    } catch { toast.error('Export failed') }
+    finally { setExporting(false) }
+  }
+
   const totalPages = Math.ceil(totalCount / pageSize) || 1
   const allYearsCount = years.reduce((sum, y) => sum + y.cnt, 0)
   const tabs: { label: string; value: number | null; count: number }[] = [
@@ -109,14 +127,14 @@ export function ArchivePage() {
   ]
 
   return (
-    <div className="space-y-5">
-      <div>
+    <div className="flex flex-col gap-5 min-h-0 h-[calc(100vh-6rem)] sm:h-[calc(100vh-7rem)]">
+      <div className="shrink-0">
         <h1 className="text-[18px] sm:text-[22px] font-semibold text-foreground tracking-tight">Archive</h1>
         <p className="text-[13px] text-muted-foreground mt-0.5">Browse closed tickets by year</p>
       </div>
 
       {/* Year tabs — active uses a readable gold-tinted state (not navy) */}
-      <div className="flex items-center gap-2 flex-wrap">
+      <div className="shrink-0 flex items-center gap-2 flex-wrap">
         {tabs.map(tab => {
           const active = year === tab.value
           return (
@@ -140,7 +158,7 @@ export function ArchivePage() {
       </div>
 
       {/* Search + Filters (mirrors All Tickets) */}
-      <Card className="px-3 py-3 sm:px-5 sm:py-4" style={{ boxShadow: '0 1px 3px rgba(0,0,0,0.04), 0 4px 12px rgba(0,0,0,0.03)' }}>
+      <Card className="shrink-0 px-3 py-3 sm:px-5 sm:py-4" style={{ boxShadow: '0 1px 3px rgba(0,0,0,0.04), 0 4px 12px rgba(0,0,0,0.03)' }}>
         <div className="flex items-center gap-2 sm:gap-3">
           <div className="relative flex-[7] min-w-0">
             <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground/40" />
@@ -152,6 +170,11 @@ export function ArchivePage() {
             <SlidersHorizontal className="h-3.5 w-3.5" />
             <span className="hidden sm:inline">Filters{activeFilterCount > 0 ? ` (${activeFilterCount})` : ''}</span>
             <ChevronDown className={cn('h-3.5 w-3.5 transition-transform', showFilters && 'rotate-180')} />
+          </Button>
+          <Button variant="outline" size="sm" className="h-9 text-[13px] gap-2 shadow-sm shrink-0"
+            onClick={handleExport} disabled={exporting || loading || totalCount === 0}>
+            <Download className="h-3.5 w-3.5" />
+            <span className="hidden sm:inline">{exporting ? 'Exporting…' : 'Export'}</span>
           </Button>
         </div>
 
@@ -191,10 +214,10 @@ export function ArchivePage() {
       </Card>
 
       {/* Table */}
-      <Card className="overflow-hidden" style={{ boxShadow: '0 1px 2px rgba(0,0,0,0.04), 0 3px 10px rgba(0,0,0,0.05)' }}>
-        <div className="overflow-x-auto">
+      <Card className="flex-1 min-h-0 flex flex-col overflow-hidden" style={{ boxShadow: '0 1px 2px rgba(0,0,0,0.04), 0 3px 10px rgba(0,0,0,0.05)' }}>
+        <div className="flex-1 min-h-0 overflow-auto">
           <table className="w-full min-w-[1100px]">
-            <thead>
+            <thead className="sticky top-0 z-10 [&_th]:bg-card">
               <tr style={{ borderBottom: `1px solid ${isDark ? 'rgba(255,255,255,0.06)' : '#E2E8F0'}` }}>
                 {['#', 'ID', 'Section', 'Subject', 'Requester', 'Business Unit', 'Assigned To', 'Created', 'Closed', 'Status'].map(label => (
                   <th key={label} className={cn('text-left py-2.5 px-4 text-[10px] font-semibold uppercase text-muted-foreground tracking-wider', label === 'Subject' && 'pl-5 w-[30%]')}>{label}</th>
@@ -275,7 +298,7 @@ export function ArchivePage() {
         </div>
 
         {tickets.length > 0 && (
-          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 px-4 sm:px-5 py-3" style={{ borderTop: `1px solid ${isDark ? 'rgba(255,255,255,0.06)' : '#E2E8F0'}` }}>
+          <div className="shrink-0 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 px-4 sm:px-5 py-3" style={{ borderTop: `1px solid ${isDark ? 'rgba(255,255,255,0.06)' : '#E2E8F0'}` }}>
             <span className="text-[12px] text-muted-foreground tabular-nums">{tickets.length} / {totalCount.toLocaleString()} ticket{totalCount !== 1 ? 's' : ''}</span>
             <div className="flex items-center gap-3">
               <div className="flex items-center gap-1.5">

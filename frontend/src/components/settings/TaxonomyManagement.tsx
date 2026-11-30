@@ -1,5 +1,5 @@
-import { useEffect, useState, useCallback, type ReactNode } from 'react'
-import { Plus, ChevronRight, Check, X, Edit2, Trash2, Search, Loader2, Building2, ShieldCheck, Paperclip } from 'lucide-react'
+import { useEffect, useState, useRef, useCallback, type ReactNode } from 'react'
+import { Plus, ChevronRight, ChevronDown, Check, X, Edit2, Trash2, Search, Loader2, Building2, ShieldCheck, Paperclip, Users } from 'lucide-react'
 import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
@@ -7,6 +7,7 @@ import { SearchableSelect } from '@/components/ui/searchable-select'
 import { useToast } from '@/components/ui/toast'
 import { cn } from '@/lib/utils'
 import { api } from '@/services/api'
+import { taskService } from '@/services/taskService'
 
 interface BU { id: number; name: string }
 interface Section { sectionId: number; code: string; name?: string }
@@ -61,8 +62,104 @@ function AddBtn({ label, onClick }: { label: string; onClick: () => void }) {
   return <button onClick={onClick} className="flex w-full items-center gap-1.5 rounded-md px-2.5 py-1.5 text-[12px] text-gold hover:bg-gold/10 cursor-pointer"><Plus className="h-3.5 w-3.5" /> {label}</button>
 }
 
-interface PTask { predefinedTaskId: number; taskName: string; isMandatory: boolean; autoCreate: boolean; requiresApproval: boolean; attachmentsRequired: boolean; seqNo: number; slaDays: number; priority?: string }
-type TaskForm = { taskName: string; isMandatory: boolean; autoCreate: boolean; requiresApproval: boolean; attachmentsRequired: boolean; slaDays: number; priority: string }
+interface PTask { predefinedTaskId: number; taskName: string; isMandatory: boolean; autoCreate: boolean; requiresApproval: boolean; attachmentsRequired: boolean; seqNo: number; slaDays: number; priority?: string; assignees?: string; assigneeIds?: string }
+type TaskForm = { taskName: string; isMandatory: boolean; autoCreate: boolean; requiresApproval: boolean; attachmentsRequired: boolean; slaDays: number; priority: string; assigneeIds: number[]; approverIds: number[] }
+interface AUser { userId: number; fullName: string }
+
+// Avatar helpers for the people-picker chips.
+const initialsOf = (name: string) => name.trim().split(/\s+/).slice(0, 2).map(w => w[0]?.toUpperCase() || '').join('') || '?'
+const AV_HUES = ['bg-slate-500', 'bg-emerald-600', 'bg-indigo-500', 'bg-amber-600', 'bg-rose-500', 'bg-cyan-600', 'bg-violet-500', 'bg-teal-600']
+const hueFor = (s: string) => AV_HUES[[...s].reduce((a, c) => a + c.charCodeAt(0), 0) % AV_HUES.length]
+
+// Multi-user picker: fetches the assignable-users list once, filters client-side, and shows
+// the chosen people as avatar chips. Used for both the task Assignees and the task Approvers.
+function AssigneePicker({ value, onChange, seedNames, dropUp, disabled }: {
+  value: number[]; onChange: (v: number[]) => void; seedNames?: Record<number, string>; dropUp?: boolean; disabled?: boolean
+}) {
+  const [open, setOpen] = useState(false)
+  const [query, setQuery] = useState('')
+  const [all, setAll] = useState<AUser[]>([])
+  const [cache, setCache] = useState<Record<number, string>>({})
+  const ref = useRef<HTMLDivElement>(null)
+  const nameOf = (id: number) => cache[id] || seedNames?.[id] || `#${id}`
+
+  useEffect(() => {
+    if (!open || all.length) return
+    taskService.assignableUsers()
+      .then(r => { const list = (r.data || []).map(u => ({ userId: u.userId, fullName: u.fullName }))
+        setAll(list); setCache(c => { const n = { ...c }; for (const u of list) n[u.userId] = u.fullName; return n }) })
+      .catch(() => setAll([]))
+  }, [open, all.length])
+
+  useEffect(() => {
+    if (!open) return
+    const h = (e: MouseEvent) => { if (ref.current && !ref.current.contains(e.target as Node)) { setOpen(false); setQuery('') } }
+    document.addEventListener('mousedown', h)
+    return () => document.removeEventListener('mousedown', h)
+  }, [open])
+
+  const q = query.trim().toLowerCase()
+  const opts = q ? all.filter(u => u.fullName.toLowerCase().includes(q)) : all.slice(0, 12)
+  const toggle = (id: number) => onChange(value.includes(id) ? value.filter(x => x !== id) : [...value, id])
+
+  if (disabled) {
+    return (
+      <div className="flex flex-wrap items-center gap-1.5">
+        {value.length === 0
+          ? <span className="text-[12px] italic text-muted-foreground">None selected</span>
+          : value.map(id => { const nm = nameOf(id); return (
+            <span key={id} className="inline-flex items-center gap-1.5 rounded-full border py-0.5 pl-0.5 pr-2 text-[11px] opacity-70" style={{ borderColor: 'var(--color-border)' }}>
+              <span className={cn('inline-flex h-5 w-5 items-center justify-center rounded-full text-[9px] font-semibold text-white', hueFor(nm))}>{initialsOf(nm)}</span>
+              <span className="max-w-[150px] truncate text-foreground">{nm}</span>
+            </span>) })}
+      </div>
+    )
+  }
+
+  return (
+    <div ref={ref} className="relative">
+      <button type="button" onClick={() => setOpen(o => !o)}
+        className="flex h-9 w-full items-center justify-between gap-2 rounded-lg border border-input bg-card px-3 text-[13px] shadow-sm transition-all hover:border-muted-foreground/30 focus:outline-none focus:ring-2 focus:ring-gold/20 focus:border-gold cursor-pointer">
+        <span className={cn('truncate text-left', value.length ? 'text-foreground' : 'text-muted-foreground')}>{value.length ? `${value.length} selected` : 'Select users…'}</span>
+        <span className="flex items-center gap-1 shrink-0">
+          {value.length > 0 && <span className="rounded-full bg-gold/15 text-gold text-[10px] font-semibold px-1.5 py-0.5 tabular-nums">{value.length}</span>}
+          <ChevronDown className={cn('h-3.5 w-3.5 text-muted-foreground transition-transform', open && 'rotate-180')} />
+        </span>
+      </button>
+      {open && (
+        <div className={cn('absolute z-50 w-full rounded-lg border bg-card shadow-lg overflow-hidden', dropUp ? 'bottom-full mb-1' : 'mt-1')} style={{ borderColor: 'var(--color-border)' }}>
+          <div className="flex items-center gap-2 px-3 py-2 border-b" style={{ borderColor: 'var(--color-border)' }}>
+            <Search className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
+            <input autoFocus type="text" value={query} onChange={e => setQuery(e.target.value)} placeholder="Search users…"
+              className="flex-1 bg-transparent text-[13px] outline-none placeholder:text-muted-foreground/60 text-foreground" />
+          </div>
+          <div className="max-h-56 overflow-auto py-1">
+            {opts.length === 0
+              ? <div className="px-3 py-3 text-center text-[12px] text-muted-foreground">No matches</div>
+              : opts.map(u => { const sel = value.includes(u.userId); return (
+                <button key={u.userId} type="button" onClick={() => toggle(u.userId)}
+                  className={cn('flex w-full items-center gap-2 px-3 py-1.5 text-left text-[13px] transition-colors cursor-pointer hover:bg-accent/10', sel && 'text-gold font-medium')}>
+                  <span className={cn('flex h-4 w-4 items-center justify-center rounded border shrink-0', sel ? 'bg-gold border-gold text-white' : 'border-input')}>{sel && <Check className="h-3 w-3" />}</span>
+                  <span className={cn('inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[9px] font-semibold text-white', hueFor(u.fullName))}>{initialsOf(u.fullName)}</span>
+                  <span className="truncate">{u.fullName}</span>
+                </button>) })}
+            {q === '' && all.length > 12 && <div className="px-3 py-1.5 text-[10px] italic text-muted-foreground">Showing first 12 — type to search all</div>}
+          </div>
+        </div>
+      )}
+      {value.length > 0 && (
+        <div className="mt-2 flex flex-wrap gap-1.5">
+          {value.map(id => { const nm = nameOf(id); return (
+            <span key={id} className="inline-flex items-center gap-1.5 rounded-full border py-0.5 pl-0.5 pr-2 text-[11px]" style={{ borderColor: 'var(--color-border)' }}>
+              <span className={cn('inline-flex h-5 w-5 items-center justify-center rounded-full text-[9px] font-semibold text-white', hueFor(nm))}>{initialsOf(nm)}</span>
+              <span className="max-w-[150px] truncate text-foreground">{nm}</span>
+              <button type="button" onClick={() => onChange(value.filter(x => x !== id))} className="text-muted-foreground hover:text-destructive cursor-pointer"><X className="h-3 w-3" /></button>
+            </span>) })}
+        </div>
+      )}
+    </div>
+  )
+}
 
 function ModalToggle({ label, hint, on, set }: { label: string; hint: string; on: boolean; set: (v: boolean) => void }) {
   return (
@@ -77,31 +174,86 @@ function ModalToggle({ label, hint, on, set }: { label: string; hint: string; on
 
 // Add/Edit a predefined task. Auto-create + requires-approval are per-task flags
 // (fine-grained, set here — no longer "first task always needs approval").
-function TaskModal({ open, task, onSave, onClose, busy }: { open: boolean; task: PTask | null; onSave: (f: TaskForm) => void; onClose: () => void; busy: boolean }) {
-  const empty: TaskForm = { taskName: '', isMandatory: true, autoCreate: false, requiresApproval: false, attachmentsRequired: false, slaDays: 1, priority: 'Normal' }
+function TaskModal({ open, task, path, onSave, onClose, busy }: {
+  open: boolean; task: PTask | null; path: { sectionId: number; mainCat: string; subCat: string; item: string } | null
+  onSave: (f: TaskForm) => void; onClose: () => void; busy: boolean
+}) {
+  const toast = useToast()
+  // Seed id→name for the currently-assigned users so their chips show real names before any fetch.
+  const seed: Record<number, string> = {}
+  if (task?.assigneeIds && task?.assignees) {
+    const ids = task.assigneeIds.split(',').map(Number)
+    const nms = task.assignees.split(',').map(s => s.trim())
+    ids.forEach((id, i) => { if (!Number.isNaN(id) && nms[i]) seed[id] = nms[i] })
+  }
+  const empty: TaskForm = { taskName: '', isMandatory: true, autoCreate: false, requiresApproval: false, attachmentsRequired: false, slaDays: 1, priority: 'Normal', assigneeIds: [], approverIds: [] }
   const [f, setF] = useState<TaskForm>(empty)
+  // Approvers are per-ITEM (shared by all approval tasks of the item); loaded on open.
+  const [apprSeed, setApprSeed] = useState<Record<number, string>>({})
   useEffect(() => {
-    if (open) setF(task ? { taskName: task.taskName, isMandatory: task.isMandatory, autoCreate: task.autoCreate, requiresApproval: task.requiresApproval, attachmentsRequired: task.attachmentsRequired, slaDays: task.slaDays || 1, priority: task.priority || 'Normal' } : empty)
-  }, [open, task]) // eslint-disable-line
+    if (!open) return
+    setF(task
+      ? { taskName: task.taskName, isMandatory: task.isMandatory, autoCreate: task.autoCreate, requiresApproval: task.requiresApproval, attachmentsRequired: task.attachmentsRequired, slaDays: task.slaDays || 1, priority: task.priority || 'Normal', assigneeIds: task.assigneeIds ? task.assigneeIds.split(',').map(Number).filter(n => !Number.isNaN(n)) : [], approverIds: [] }
+      : empty)
+    // Load the item's current approver pool.
+    if (path) {
+      const q = new URLSearchParams({ sectionId: String(path.sectionId), mainCat: path.mainCat, subCat: path.subCat, item: path.item })
+      api.get<{ data: { userId: number; fullName: string }[] }>(`/admin/finance-config/approvers/by-item?${q}`)
+        .then(r => { const list = r.data || []; setF(p => ({ ...p, approverIds: list.map(x => x.userId) })); setApprSeed(Object.fromEntries(list.map(x => [x.userId, x.fullName]))) })
+        .catch(() => {})
+    }
+  }, [open, task, path]) // eslint-disable-line
   if (!open) return null
   return (
     <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/40 p-4" onMouseDown={onClose}>
-      <div className="w-full max-w-md rounded-xl bg-card shadow-2xl overflow-hidden" onMouseDown={e => e.stopPropagation()}>
-        <div className="px-5 py-3 border-b" style={{ borderColor: 'var(--color-border)' }}><p className="text-[15px] font-semibold text-foreground">{task ? 'Edit Task' : 'Add Task'}</p><p className="text-[11px] text-muted-foreground">Approver(s) are configured in the Approvers tab (any one can approve).</p></div>
-        <div className="p-5 space-y-3">
+      <div className="w-full max-w-2xl rounded-2xl bg-card shadow-2xl overflow-hidden max-h-[92vh] flex flex-col" onMouseDown={e => e.stopPropagation()}>
+        <div className="px-6 py-4 border-b" style={{ borderColor: 'var(--color-border)' }}>
+          <p className="text-[16px] font-semibold text-foreground tracking-tight">{task ? 'Edit Task' : 'Add Task'}</p>
+          {path
+            ? <p className="mt-0.5 text-[11px] text-muted-foreground truncate">{path.mainCat} <span className="opacity-40">/</span> {path.subCat} <span className="opacity-40">/</span> {path.item}</p>
+            : <p className="mt-0.5 text-[11px] text-muted-foreground">New tickets auto-assign this task to the people below; approval routes to the approver pool.</p>}
+        </div>
+        <div className="px-6 py-5 space-y-6 overflow-y-auto">
           <div><Label required>Task name</Label><Input value={f.taskName} onChange={e => setF(p => ({ ...p, taskName: e.target.value }))} placeholder="e.g. Vendor Reconciliation" /></div>
-          <ModalToggle label="Mandatory" hint="A required task for this item (vs optional one-click)" on={f.isMandatory} set={v => setF(p => ({ ...p, isMandatory: v }))} />
-          <ModalToggle label="Auto-create on ticket open" hint="Spawn this task automatically when a ticket is raised" on={f.autoCreate} set={v => setF(p => ({ ...p, autoCreate: v }))} />
-          <ModalToggle label="Requires approval" hint="Completing it goes for approval (by the configured approver)" on={f.requiresApproval} set={v => setF(p => ({ ...p, requiresApproval: v }))} />
-          <ModalToggle label="Attachment required" hint="Must upload at least one file before the task can be marked completed" on={f.attachmentsRequired} set={v => setF(p => ({ ...p, attachmentsRequired: v }))} />
-          <div className="grid grid-cols-2 gap-3">
+
+          {/* Behaviour flags — two balanced columns */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <ModalToggle label="Mandatory" hint="A required task for this item (vs optional one-click)" on={f.isMandatory} set={v => setF(p => ({ ...p, isMandatory: v }))} />
+            <ModalToggle label="Auto-create on ticket open" hint="Spawn this task automatically when a ticket is raised" on={f.autoCreate} set={v => setF(p => ({ ...p, autoCreate: v }))} />
+            <ModalToggle label="Requires approval" hint="Completing it goes for approval (by the approver pool)" on={f.requiresApproval} set={v => setF(p => ({ ...p, requiresApproval: v }))} />
+            <ModalToggle label="Attachment required" hint="A file must be uploaded before it can be completed" on={f.attachmentsRequired} set={v => setF(p => ({ ...p, attachmentsRequired: v }))} />
+          </div>
+
+          <div className="grid grid-cols-2 gap-4">
             <div><Label>SLA (days)</Label><Input type="number" min={0} value={f.slaDays} onChange={e => setF(p => ({ ...p, slaDays: Number(e.target.value) }))} /></div>
             <div><Label>Priority</Label><SearchableSelect value={f.priority} onChange={v => setF(p => ({ ...p, priority: v }))} options={[{ value: 'Low', label: 'Low' }, { value: 'Normal', label: 'Normal' }, { value: 'High', label: 'High' }]} /></div>
           </div>
+
+          {/* People — assignees and approvers side by side */}
+          <div className="pt-1 border-t" style={{ borderColor: 'var(--color-border)' }}>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-5 gap-y-4 pt-4">
+              <div>
+                <div className="mb-1.5 flex items-center gap-1.5"><Users className="h-3.5 w-3.5 text-gold" /><Label className="mb-0">Assignees</Label></div>
+                <AssigneePicker value={f.assigneeIds} onChange={ids => setF(p => ({ ...p, assigneeIds: ids }))} seedNames={seed} dropUp />
+                <p className="mt-1.5 text-[10px] text-muted-foreground">New tickets round-robin the task across this pool.</p>
+              </div>
+              <div>
+                <div className="mb-1.5 flex items-center gap-1.5"><ShieldCheck className="h-3.5 w-3.5 text-amber-500" /><Label className="mb-0">Approvers</Label></div>
+                <AssigneePicker value={f.approverIds} onChange={ids => setF(p => ({ ...p, approverIds: ids }))} seedNames={apprSeed} dropUp disabled={!f.requiresApproval} />
+                <p className="mt-1.5 text-[10px] text-muted-foreground">{f.requiresApproval ? 'Any one of them can approve on completion. At least one is required.' : 'Turn on "Requires approval" to route this task through an approver.'}</p>
+              </div>
+            </div>
+          </div>
         </div>
-        <div className="px-5 py-3 border-t flex justify-end gap-2" style={{ borderColor: 'var(--color-border)' }}>
+        <div className="px-6 py-4 border-t flex justify-end gap-2" style={{ borderColor: 'var(--color-border)' }}>
           <Button variant="outline" size="sm" onClick={onClose}>Cancel</Button>
-          <Button size="sm" disabled={busy || !f.taskName.trim()} onClick={() => onSave(f)}>Save</Button>
+          <Button size="sm" disabled={busy || !f.taskName.trim()} onClick={() => {
+            // Requires-approval can't stand without an approver pool — coerce it off.
+            if (f.requiresApproval && f.approverIds.length === 0) {
+              toast.info('Add at least one approver, or turn off "Requires approval".')
+              onSave({ ...f, requiresApproval: false })
+            } else onSave(f)
+          }}>Save</Button>
         </div>
       </div>
     </div>
@@ -152,6 +304,62 @@ function NodeEditModal({ open, levelLabel, initialName, initialAttach, onSave, o
   )
 }
 
+// Multi-BU picker for the "add node" flow: choose one OR MANY business units, so a new
+// sub-category / item / task can be created for several BUs in one go (the add endpoint
+// loops the insert per BU server-side). Dropdown with search + checkboxes + Select-all.
+function BuMultiSelect({ bus, value, onChange }: { bus: BU[]; value: number[]; onChange: (v: number[]) => void }) {
+  const [open, setOpen] = useState(false)
+  const [query, setQuery] = useState('')
+  const ref = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!open) return
+    const h = (e: MouseEvent) => { if (ref.current && !ref.current.contains(e.target as Node)) { setOpen(false); setQuery('') } }
+    document.addEventListener('mousedown', h)
+    return () => document.removeEventListener('mousedown', h)
+  }, [open])
+  const q = query.trim().toLowerCase()
+  const opts = q ? bus.filter(b => b.name.toLowerCase().includes(q)) : bus
+  const toggle = (id: number) => onChange(value.includes(id) ? value.filter(x => x !== id) : [...value, id])
+  const label = value.length === 0 ? 'Business Unit(s) — needed only to add'
+    : value.length === 1 ? (bus.find(b => b.id === value[0])?.name || '1 selected')
+    : `${value.length} business units`
+  return (
+    <div ref={ref} className="relative w-[280px]">
+      <button type="button" onClick={() => setOpen(o => !o)}
+        className="flex h-9 w-full items-center justify-between gap-2 rounded-lg border border-input bg-card px-3 text-[13px] shadow-sm transition-all hover:border-muted-foreground/30 focus:outline-none focus:ring-2 focus:ring-gold/20 focus:border-gold cursor-pointer">
+        <span className="flex items-center gap-2 min-w-0"><Building2 className="h-3.5 w-3.5 text-muted-foreground shrink-0" /><span className={cn('truncate text-left', value.length ? 'text-foreground' : 'text-muted-foreground')}>{label}</span></span>
+        <span className="flex items-center gap-1 shrink-0">
+          {value.length > 0 && <span className="rounded-full bg-gold/15 text-gold text-[10px] font-semibold px-1.5 py-0.5 tabular-nums">{value.length}</span>}
+          <ChevronDown className={cn('h-3.5 w-3.5 text-muted-foreground transition-transform', open && 'rotate-180')} />
+        </span>
+      </button>
+      {open && (
+        <div className="absolute z-50 mt-1 w-full rounded-lg border bg-card shadow-lg overflow-hidden" style={{ borderColor: 'var(--color-border)' }}>
+          <div className="flex items-center gap-2 px-3 py-2 border-b" style={{ borderColor: 'var(--color-border)' }}>
+            <Search className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
+            <input autoFocus type="text" value={query} onChange={e => setQuery(e.target.value)} placeholder="Search business units…"
+              className="flex-1 bg-transparent text-[13px] outline-none placeholder:text-muted-foreground/60 text-foreground" />
+          </div>
+          <div className="flex items-center justify-between px-3 py-1.5 border-b text-[11px]" style={{ borderColor: 'var(--color-border)' }}>
+            <button type="button" onClick={() => onChange(bus.map(b => b.id))} className="text-gold hover:underline cursor-pointer">Select all ({bus.length})</button>
+            {value.length > 0 && <button type="button" onClick={() => onChange([])} className="text-muted-foreground hover:text-destructive cursor-pointer">Clear</button>}
+          </div>
+          <div className="max-h-56 overflow-auto py-1">
+            {opts.length === 0
+              ? <div className="px-3 py-3 text-center text-[12px] text-muted-foreground">No matches</div>
+              : opts.map(b => { const sel = value.includes(b.id); return (
+                <button key={b.id} type="button" onClick={() => toggle(b.id)}
+                  className={cn('flex w-full items-center gap-2 px-3 py-1.5 text-left text-[13px] transition-colors cursor-pointer hover:bg-accent/10', sel && 'text-gold font-medium')}>
+                  <span className={cn('flex h-4 w-4 items-center justify-center rounded border shrink-0', sel ? 'bg-gold border-gold text-white' : 'border-input')}>{sel && <Check className="h-3 w-3" />}</span>
+                  <span className="truncate">{b.name}</span>
+                </button>) })}
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
+
 // Recursive miller-column: only the top level (Section) shows first; clicking a
 // node reveals the next level, with a placeholder for the level after. Browsing
 // is BU-agnostic (union across BUs). A Business Unit is required only to ADD a
@@ -159,7 +367,7 @@ function NodeEditModal({ open, levelLabel, initialName, initialAttach, onSave, o
 export function TaxonomyManagement({ onChanged }: { onChanged?: () => void }) {
   const toast = useToast()
   const [bus, setBus] = useState<BU[]>([])
-  const [buId, setBuId] = useState('')
+  const [buIds, setBuIds] = useState<number[]>([])
   const [sections, setSections] = useState<Section[]>([])
   const [sec, setSec] = useState<Section | null>(null)
   const [cats, setCats] = useState<TaxNode[]>([]); const [cat, setCat] = useState('')
@@ -273,7 +481,14 @@ export function TaxonomyManagement({ onChanged }: { onChanged?: () => void }) {
         sectionId: sec.sectionId, mainCat: cat, subCat: sub, item,
         prevTaskName: taskModal.task?.taskName ?? null, taskName: f.taskName.trim(),
         isMandatory: f.isMandatory, autoCreate: f.autoCreate, requiresApproval: f.requiresApproval, attachmentsRequired: f.attachmentsRequired, slaDays: Number(f.slaDays) || 0, priority: f.priority,
+        assigneeIds: f.assigneeIds.join(','),
       })
+      // Persist the item's task-approver pool (shared by all its approval tasks, cascaded across BUs).
+      try {
+        await api.post('/admin/finance-config/approvers/by-item/set-many', {
+          sectionId: sec.sectionId, mainCat: cat, subCat: sub, item, userIds: f.approverIds,
+        })
+      } catch { /* non-fatal: the task itself saved */ }
       toast.success('Task saved'); setTaskModal({ open: false, task: null }); loadTasks(); onChanged?.()
     } catch (e) { toast.error(e instanceof Error ? e.message : 'Could not save task') } finally { setBusy(false) }
   }
@@ -337,16 +552,16 @@ export function TaxonomyManagement({ onChanged }: { onChanged?: () => void }) {
         await api.post('/admin/finance-config/sections/add', { code: d.code.trim(), name: d.name.trim() || null })
         toast.success('Section added'); closeAdd(); await loadSections(); onChanged?.(); return
       }
-      if (!buId) throw new Error('Select a Business Unit (top) to add')
+      if (!buIds.length) throw new Error('Select at least one Business Unit (top) to add')
       if (!sec) throw new Error('Select a Section first')
       const mainCat = add === 'cat' ? d.cat : cat
       const subCat = add === 'item' ? sub : d.sub
       if (!mainCat.trim() || !subCat.trim() || !d.item.trim()) throw new Error('Category, sub-category and item are all required')
       await api.post('/admin/finance-config/taxonomy/add', {
-        sectionId: sec.sectionId, businessUnitId: Number(buId),
+        sectionId: sec.sectionId, businessUnitIds: buIds,
         mainCatName: mainCat.trim(), subCatName: subCat.trim(), itemName: d.item.trim(), slaDays: null, attachmentsRequired: false,
       })
-      toast.success('Added to taxonomy'); closeAdd(); refresh(); onChanged?.()
+      toast.success(buIds.length > 1 ? `Added to taxonomy for ${buIds.length} business units` : 'Added to taxonomy'); closeAdd(); refresh(); onChanged?.()
     } catch (e) { toast.error(e instanceof Error ? e.message : 'Could not add') } finally { setBusy(false) }
   }
 
@@ -357,7 +572,7 @@ export function TaxonomyManagement({ onChanged }: { onChanged?: () => void }) {
       <Button size="sm" variant="outline" onClick={closeAdd} className="h-7 px-2"><X className="h-3.5 w-3.5" /></Button>
     </div>
   )
-  const buNote = !buId && <p className="text-[10px] text-amber-600 px-0.5">Pick a Business Unit above to add.</p>
+  const buNote = buIds.length === 0 && <p className="text-[10px] text-amber-600 px-0.5">Pick at least one Business Unit above to add.</p>
   const placeholder = (text: string) => (
     <div className="flex-1 flex flex-col items-center justify-center text-center px-6" style={{ minHeight: 360 }}>
       <ChevronRight className="h-7 w-7 text-muted-foreground/30 mb-2" />
@@ -368,8 +583,8 @@ export function TaxonomyManagement({ onChanged }: { onChanged?: () => void }) {
   return (
     <div className="space-y-3">
       <div className="flex items-center gap-3 flex-wrap">
-        <div className="w-[280px]"><SearchableSelect value={buId} onChange={setBuId} options={bus.map(b => ({ value: b.id, label: b.name, keywords: b.name }))} placeholder="Business Unit (needed only to add)" /></div>
-        <p className="text-[12px] text-muted-foreground">Click a Section to drill in. New nodes flow to ticket creation, assignment, approvers and the SLA modal.</p>
+        <BuMultiSelect bus={bus} value={buIds} onChange={setBuIds} />
+        <p className="text-[12px] text-muted-foreground">Click a Section to drill in. New nodes flow to ticket creation, assignment, approvers and the SLA modal. Pick multiple BUs to add the same node across several at once.</p>
       </div>
 
       <div className="flex border rounded-lg overflow-x-auto bg-card" style={{ borderColor: 'var(--color-border)', minHeight: 360 }}>
@@ -467,7 +682,7 @@ export function TaxonomyManagement({ onChanged }: { onChanged?: () => void }) {
           : null}
       </div>
 
-      <TaskModal open={taskModal.open} task={taskModal.task} busy={busy} onSave={saveTask} onClose={() => setTaskModal({ open: false, task: null })} />
+      <TaskModal open={taskModal.open} task={taskModal.task} path={sec ? { sectionId: sec.sectionId, mainCat: cat, subCat: sub, item } : null} busy={busy} onSave={saveTask} onClose={() => setTaskModal({ open: false, task: null })} />
       <NodeEditModal open={nodeEdit.open} levelLabel={nodeEdit.level === 'cat' ? 'Category' : nodeEdit.level === 'sub' ? 'Sub-Category' : 'Item'} initialName={nodeEdit.name} initialAttach={nodeEdit.attach} busy={busy} onSave={saveNodeEdit} onClose={() => setNodeEdit(p => ({ ...p, open: false }))} />
 
       {/* Per-section "Allowed BUs" editor (edit icon on a Section row). */}

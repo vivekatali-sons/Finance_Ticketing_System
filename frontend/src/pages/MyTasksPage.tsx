@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router'
-import { CheckCircle2, Circle, Clock, AlertTriangle, Search, ListChecks, UserCheck, UserPlus, ChevronLeft, ChevronRight, Hourglass, ExternalLink } from 'lucide-react'
+import { CheckCircle2, Circle, Clock, AlertTriangle, Search, ListChecks, UserCheck, UserPlus, ChevronLeft, ChevronRight, Hourglass, ExternalLink, Download } from 'lucide-react'
 import { Card } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Badge } from '@/components/ui/badge'
@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button'
 import { cn, formatTicketId } from '@/lib/utils'
 import { useDarkMode } from '@/hooks/useDarkMode'
 import { useToast } from '@/components/ui/toast'
+import { downloadAuthenticated } from '@/services/api'
 import { taskService } from '@/services/taskService'
 import type { FinanceTask } from '@/services/taskService'
 
@@ -37,11 +38,26 @@ export function MyTasksPage() {
   const [pageSize, setPageSize] = useState(20)
   const [totalCount, setTotalCount] = useState(0)
   const [loading, setLoading] = useState(false)
+  const [exporting, setExporting] = useState(false)
   const isDark = useDarkMode()
   const navigate = useNavigate()
   const toast = useToast()
 
   const totalPages = Math.ceil(totalCount / pageSize) || 1
+
+  // Server-side export of the FULL filtered set for the active tab (not just this page).
+  const handleExport = async () => {
+    setExporting(true)
+    try {
+      const q = new URLSearchParams()
+      if (statusFilter) q.append('status', statusFilter)
+      if (debouncedSearch) q.append('search', debouncedSearch)
+      const path = tab === 'mine' ? 'mine' : 'created-by-me'
+      const label = tab === 'mine' ? 'my_tasks' : 'my_created_tasks'
+      await downloadAuthenticated(`/tasks/${path}/export?${q.toString()}`, `${label}_${new Date().toISOString().split('T')[0]}.csv`)
+    } catch { toast.error('Export failed') }
+    finally { setExporting(false) }
+  }
 
   // Debounce search (300ms) and reset to page 1, like the tickets list.
   useEffect(() => {
@@ -70,14 +86,18 @@ export function MyTasksPage() {
   )
 
   return (
-    <div className="space-y-5">
-      <div>
-        <h1 className="text-[22px] font-semibold text-foreground tracking-tight">My Tasks</h1>
-        <p className="text-[13px] text-muted-foreground mt-0.5">Tasks delegated within Finance tickets.</p>
+    <div className="flex flex-col gap-5 min-h-0 h-[calc(100vh-6rem)] sm:h-[calc(100vh-7rem)]">
+      <div className="shrink-0 flex items-start justify-between gap-3">
+        <div>
+          <h1 className="text-[22px] font-semibold text-foreground tracking-tight">My Tasks</h1>
+          <p className="text-[13px] text-muted-foreground mt-0.5">Tasks delegated within Finance tickets.</p>
+        </div>
+        <Button size="sm" variant="outline" onClick={handleExport} disabled={exporting || loading || totalCount === 0}
+          className="h-9 gap-1.5 shrink-0"><Download className="h-3.5 w-3.5" /> {exporting ? 'Exporting…' : 'Export'}</Button>
       </div>
 
       {/* Tab switcher */}
-      <div className="flex items-center gap-1 rounded-lg p-0.5 w-fit" style={{ background: isDark ? 'rgba(255,255,255,0.05)' : '#F1F5F9' }}>
+      <div className="shrink-0 flex items-center gap-1 rounded-lg p-0.5 w-fit" style={{ background: isDark ? 'rgba(255,255,255,0.05)' : '#F1F5F9' }}>
         {[
           { key: 'mine' as Tab, label: 'Assigned to me', icon: UserCheck },
           { key: 'created' as Tab, label: 'Created by me', icon: UserPlus },
@@ -91,7 +111,7 @@ export function MyTasksPage() {
       </div>
 
       {/* Toolbar: search + status filter */}
-      <Card className="p-3" style={{ boxShadow: '0 1px 2px rgba(0,0,0,0.04)' }}>
+      <Card className="shrink-0 p-3" style={{ boxShadow: '0 1px 2px rgba(0,0,0,0.04)' }}>
         <div className="flex items-center gap-3 flex-wrap">
           <div className="relative flex-[7] min-w-[220px]">
             <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground/40" />
@@ -111,10 +131,10 @@ export function MyTasksPage() {
       </Card>
 
       {/* Table */}
-      <Card className="overflow-hidden" style={{ boxShadow: '0 1px 2px rgba(0,0,0,0.04), 0 3px 10px rgba(0,0,0,0.05)' }}>
-        <div className="overflow-x-auto">
+      <Card className="flex-1 min-h-0 flex flex-col overflow-hidden" style={{ boxShadow: '0 1px 2px rgba(0,0,0,0.04), 0 3px 10px rgba(0,0,0,0.05)' }}>
+        <div className="flex-1 min-h-0 overflow-auto">
           <table className="w-full min-w-[1080px]">
-            <thead>
+            <thead className="sticky top-0 z-10 [&_th]:bg-card">
               <tr style={{ borderBottom: `1px solid ${isDark ? 'rgba(255,255,255,0.06)' : '#E2E8F0'}` }}>
                 {['#', 'Task ID', 'Ticket', 'Task', 'Business Unit', 'Section', 'Category', 'Item', tab === 'mine' ? 'Created By' : 'Assigned To', 'Created', 'Due', 'Status', ''].map(col => (
                   <th key={col || 'a'} className="text-left py-2.5 px-4 text-[10px] font-semibold uppercase text-muted-foreground tracking-wider first:pl-5">{col}</th>
@@ -182,7 +202,7 @@ export function MyTasksPage() {
         </div>
 
         {/* Pagination footer (same as All Tickets) */}
-        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 px-4 sm:px-5 py-3"
+        <div className="shrink-0 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 px-4 sm:px-5 py-3"
           style={{ borderTop: `1px solid ${isDark ? 'rgba(255,255,255,0.06)' : '#E2E8F0'}` }}>
           <span className="text-[12px] text-muted-foreground">{totalCount} task{totalCount === 1 ? '' : 's'}</span>
           <div className="flex items-center gap-3">

@@ -26,13 +26,35 @@ public class RequirePermissionAttribute : Attribute, IAsyncAuthorizationFilter
             return;
         }
 
-        // Admin role always has all permissions (live role read from JWT is fine —
-        // role changes still require re-login, but permission edits take effect immediately)
         var roleClaim = user.FindFirst(ClaimTypes.Role)?.Value;
+        var userIdClaim = user.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+        int.TryParse(userIdClaim, out var userId);
+
+        // Per-user config lockout: an explicit block overrides EVEN the Admin bypass, so a named
+        // user can be barred from a specific write permission (e.g. sla.manage, users.manage)
+        // without losing the rest of their admin rights. Checked before the Admin bypass below.
+        if (userId > 0)
+        {
+            const string BlockCacheKey = "__blockedPermissions";
+            if (http.Items[BlockCacheKey] is not HashSet<string> blocked)
+            {
+                var repo0 = http.RequestServices.GetRequiredService<IPermissionRepository>();
+                var blockedKeys = await repo0.GetBlockedPermissionKeysByUserIdAsync(userId);
+                blocked = new HashSet<string>(blockedKeys, StringComparer.OrdinalIgnoreCase);
+                http.Items[BlockCacheKey] = blocked;
+            }
+            if (blocked.Contains(_permission))
+            {
+                context.Result = new ForbidResult();
+                return;
+            }
+        }
+
+        // Admin role otherwise has all permissions (live role read from JWT is fine —
+        // role changes still require re-login, but permission edits take effect immediately)
         if (roleClaim == "Admin") return;
 
-        var userIdClaim = user.FindFirst(ClaimTypes.NameIdentifier)?.Value;
-        if (!int.TryParse(userIdClaim, out var userId))
+        if (userId <= 0)
         {
             context.Result = new ForbidResult();
             return;

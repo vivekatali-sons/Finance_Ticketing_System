@@ -1,6 +1,7 @@
 using TicketingSystem.API.Models.DTOs;
 using TicketingSystem.API.Middleware;
 using TicketingSystem.API.Repositories.Interfaces;
+using TicketingSystem.API.Services;
 using TicketingSystem.API.Services.Interfaces;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
@@ -16,26 +17,22 @@ public class ConversationController : ControllerBase
     private readonly IConversationService _conversationService;
     private readonly IAttachmentRepository _attachmentRepository;
     private readonly ILogger<ConversationController> _logger;
+    private readonly AttachmentPolicy _attachmentPolicy;
 
-    private static readonly HashSet<string> AllowedExtensions = new(StringComparer.OrdinalIgnoreCase)
-    {
-        ".pdf", ".doc", ".docx", ".xls", ".xlsx", ".ppt", ".pptx",
-        ".txt", ".csv", ".rtf", ".odt",
-        ".jpg", ".jpeg", ".png", ".gif", ".bmp", ".svg", ".webp",
-        ".zip", ".rar", ".7z",
-        ".msg", ".eml"
-    };
-
-    private const long MaxFileSize = 300L * 1024 * 1024; // 300 MB
+    // Allowed types are DB-driven (dbo.Finance_AttachmentType) via AttachmentPolicy,
+    // shared with the ticket / resolution / task upload surfaces.
+    private const long MaxFileSize = AttachmentPolicy.MaxFileBytes; // 300 MB
 
     public ConversationController(
         IConversationService conversationService,
         IAttachmentRepository attachmentRepository,
-        ILogger<ConversationController> logger)
+        ILogger<ConversationController> logger,
+        AttachmentPolicy attachmentPolicy)
     {
         _conversationService = conversationService;
         _attachmentRepository = attachmentRepository;
         _logger = logger;
+        _attachmentPolicy = attachmentPolicy;
     }
 
     [HttpGet("{id}")]
@@ -98,9 +95,8 @@ public class ConversationController : ControllerBase
                     if (file.Length > MaxFileSize)
                         return BadRequest(ApiResponse<long>.Fail($"File '{file.FileName}' exceeds the maximum size of 300 MB"));
 
-                    var ext = Path.GetExtension(file.FileName);
-                    if (!AllowedExtensions.Contains(ext))
-                        return BadRequest(ApiResponse<long>.Fail($"File type '{ext}' is not allowed"));
+                    if (!await _attachmentPolicy.IsAllowedAsync(file.FileName))
+                        return BadRequest(ApiResponse<long>.Fail($"File type '{Path.GetExtension(file.FileName)}' is not allowed"));
                 }
             }
 

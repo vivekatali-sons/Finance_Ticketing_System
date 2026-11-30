@@ -54,16 +54,22 @@ export interface BulkTriageResult {
 export const NAME_SEP = '\u001F'   // matches STRING_SPLIT(..., CHAR(31)) in the SPs
 const NAME_FILTER_KEYS = new Set(['subCategoryNames', 'createdByNames'])
 
+// Serialize a ticket list/export request to a query string (arrays comma-joined, name
+// filters joined with CHAR(31)). Shared by list() and the server-side export so the
+// export always matches exactly what the list is showing.
+export function buildWorkOrderQuery(params: WorkOrderListRequest): string {
+  const query = new URLSearchParams()
+  Object.entries(params).forEach(([k, v]) => {
+    if (v === undefined || v === null || v === '') return
+    if (Array.isArray(v) && v.length === 0) return
+    query.append(k, Array.isArray(v) && NAME_FILTER_KEYS.has(k) ? v.join(NAME_SEP) : String(v))
+  })
+  return query.toString()
+}
+
 export const ticketService = {
-  list: (params: WorkOrderListRequest) => {
-    const query = new URLSearchParams()
-    Object.entries(params).forEach(([k, v]) => {
-      if (v === undefined || v === null || v === '') return
-      if (Array.isArray(v) && v.length === 0) return
-      query.append(k, Array.isArray(v) && NAME_FILTER_KEYS.has(k) ? v.join(NAME_SEP) : String(v))
-    })
-    return api.get<ApiResponse<WorkOrderListResponse>>(`/workorders?${query.toString()}`)
-  },
+  list: (params: WorkOrderListRequest) =>
+    api.get<ApiResponse<WorkOrderListResponse>>(`/workorders?${buildWorkOrderQuery(params)}`),
   getById: (id: number) => api.get<ApiResponse<Record<string, unknown>>>(`/workorders/${id}`),
 
   // --- Archive (closed tickets moved to per-year archive tables) ---

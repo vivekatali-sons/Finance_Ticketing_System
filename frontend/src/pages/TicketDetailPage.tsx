@@ -22,6 +22,8 @@ import { TicketTasksSection } from '@/components/TicketTasksSection'
 import { SearchableSelect } from '@/components/ui/searchable-select'
 import { lookupService, type FinanceSection, type FinanceTaxName, type FinanceTaxItem } from '@/services/lookupService'
 import { ConversationReplyModal } from '@/components/ConversationReplyModal'
+import { AttachmentDropzone } from '@/components/ui/attachment-dropzone'
+import { RichTextEditor } from '@/components/ui/rich-text-editor'
 import { DetailHeader } from '@/components/DetailHeader'
 const sanitize = (html: string) => {
   const doc = new DOMParser().parseFromString(html, 'text/html')
@@ -625,7 +627,8 @@ export function TicketDetailPage() {
   /* ============================== Resolution ============================== */
 
   const openResolutionModal = () => {
-    setResolutionText(ticket?.resolution ? stripHtml(ticket.resolution) : '')
+    // Keep existing HTML (incl. inline images) so editing preserves the body, not just its text.
+    setResolutionText(ticket?.resolution || '')
     setShowResolutionModal(true)
   }
 
@@ -653,7 +656,7 @@ export function TicketDetailPage() {
       // 2) Save the resolution (marks the ticket Completed).
       const res = await fetch(apiUrl(`/workorders/${id}/resolve`), {
         method: 'POST', headers: jsonHeaders,
-        body: JSON.stringify({ resolution: resolutionText }),
+        body: JSON.stringify({ resolution: sanitize(resolutionText) }),
       })
       let data: any = {}
       try { data = await res.json() } catch { /* empty body (e.g. error with no payload) */ }
@@ -1698,30 +1701,12 @@ export function TicketDetailPage() {
         <div className="p-6 space-y-4">
           <div>
             <label className="text-[12px] font-medium text-foreground mb-1.5 block">Resolution Details</label>
-            <Textarea value={resolutionText} onChange={e => setResolutionText(e.target.value)} rows={12}
-              maxLength={4000}
-              placeholder="Describe in detail how the issue was resolved..." />
-            <p className="text-[10px] text-muted-foreground mt-1 text-right">{resolutionText.length} / 4000</p>
+            <RichTextEditor value={resolutionText} onChange={setResolutionText} minHeight={220}
+              placeholder="Describe how the issue was resolved. Paste an Oracle screenshot to include it in the body." />
           </div>
           <div>
             <label className="text-[12px] font-medium text-foreground mb-1.5 block">Attachments <span className="text-muted-foreground font-normal">(optional)</span></label>
-            <label className="flex items-center justify-center gap-2 h-10 rounded-md border border-dashed border-border text-[12px] text-muted-foreground hover:bg-accent/40 cursor-pointer transition-colors">
-              <Paperclip className="h-3.5 w-3.5" /> Click to attach files
-              <input type="file" multiple className="hidden"
-                onChange={e => { setResolutionFiles(prev => [...prev, ...Array.from(e.target.files || [])]); e.currentTarget.value = '' }} />
-            </label>
-            {resolutionFiles.length > 0 && (
-              <div className="mt-2 space-y-1">
-                {resolutionFiles.map((f, i) => (
-                  <div key={`${f.name}-${i}`} className="flex items-center gap-2 text-[12px] px-2.5 py-1.5 rounded-md bg-accent/40">
-                    <Paperclip className="h-3 w-3 text-muted-foreground shrink-0" />
-                    <span className="flex-1 truncate">{f.name}</span>
-                    <span className="text-[10px] text-muted-foreground tabular-nums shrink-0">{(f.size / 1024 / 1024).toFixed(1)} MB</span>
-                    <button type="button" onClick={() => setResolutionFiles(prev => prev.filter((_, j) => j !== i))} className="text-muted-foreground hover:text-destructive shrink-0"><X className="h-3.5 w-3.5" /></button>
-                  </div>
-                ))}
-              </div>
-            )}
+            <AttachmentDropzone files={resolutionFiles} onFilesChange={setResolutionFiles} compact />
           </div>
         </div>
         <div className="flex justify-end gap-3 px-6 py-4 border-t border-border shrink-0">
